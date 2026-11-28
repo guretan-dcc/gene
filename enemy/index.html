@@ -37,11 +37,29 @@
       <button type="button" data-type="boss" class="type-button">大型</button>
     </div>
 
-    <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-3 flex flex-col gap-2">
-      <label class="flex items-center justify-between gap-2"><span class="text-slate-300">名前</span>
-        <input type="text" id="name" maxlength="40" class="field">
+    <div class="flex flex-col gap-1">
+      <span class="text-slate-300">系統</span>
+      <div id="styles" class="grid grid-cols-5 gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1"></div>
+    </div>
+
+    <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
+      <div class="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1">
+        <button type="button" data-motion="idle" class="type-button">待機</button>
+        <button type="button" data-motion="walk" class="type-button">歩き</button>
+        <button type="button" data-motion="attack" class="type-button">攻撃</button>
+      </div>
+      <label class="flex items-center justify-between gap-2"><span class="text-slate-300">連続技</span>
+        <select id="preset" class="field"></select>
       </label>
-      <button id="btnExportUnity" type="button" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Unity書き出し (.unitypackage)</button>
+      <div class="grid grid-cols-2 gap-1.5">
+        <select data-slot class="field !w-full" aria-label="1つ目の技"></select>
+        <select data-slot class="field !w-full" aria-label="2つ目の技"></select>
+        <select data-slot class="field !w-full" aria-label="3つ目の技"></select>
+        <select data-slot class="field !w-full" aria-label="4つ目の技"></select>
+      </div>
+      <label id="magicRow" class="flex items-center justify-between gap-2"><span class="text-slate-300">魔法の形</span>
+        <select id="magicShape" class="field"><option value="cube">キューブ</option><option value="sphere">スフィア</option></select>
+      </label>
     </div>
 
     <div class="flex flex-col gap-2.5">
@@ -57,26 +75,24 @@
         <input type="range" id="bulk" min="0.6" max="1.8" step="0.05" class="flex-1">
         <span id="bulkVal" class="w-12 text-right font-mono text-slate-300"></span>
       </label>
-      <label class="flex items-center justify-between gap-2"><span class="text-slate-300">頭</span>
-        <select id="head" class="field"></select>
-      </label>
       <label class="flex items-center justify-between gap-2"><span class="text-slate-300">武器</span>
         <select id="weapon" class="field"></select>
       </label>
       <label class="flex items-center justify-between gap-2"><span class="text-slate-300">盾</span><input type="checkbox" id="shield" class="w-4 h-4 accent-sky-500"></label>
       <div class="grid grid-cols-4 gap-2">
-        <label class="flex flex-col items-center gap-1 text-slate-300">本体<input type="color" id="bodyColor" class="swatch"></label>
-        <label class="flex flex-col items-center gap-1 text-slate-300">関節<input type="color" id="jointColor" class="swatch"></label>
-        <label class="flex flex-col items-center gap-1 text-slate-300">装甲<input type="color" id="trimColor" class="swatch"></label>
-        <label class="flex flex-col items-center gap-1 text-slate-300">目<input type="color" id="eyeColor" class="swatch"></label>
+        <label class="flex flex-col items-center gap-1 text-slate-300">主色<input type="color" id="bodyColor" class="swatch"></label>
+        <label class="flex flex-col items-center gap-1 text-slate-300">下地<input type="color" id="jointColor" class="swatch"></label>
+        <label class="flex flex-col items-center gap-1 text-slate-300">装飾<input type="color" id="trimColor" class="swatch"></label>
+        <label class="flex flex-col items-center gap-1 text-slate-300">光<input type="color" id="eyeColor" class="swatch"></label>
       </div>
     </div>
 
-    <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
-      <label class="flex items-center justify-between gap-2"><span class="text-slate-300">動きの確認</span>
-        <select id="motion" class="field"></select>
+    <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-3 flex flex-col gap-2">
+      <label class="flex items-center justify-between gap-2"><span class="text-slate-300">名前</span>
+        <input type="text" id="name" maxlength="40" class="field">
       </label>
-      <p class="text-slate-500 leading-relaxed">動きはプレビューだけです。書き出す Prefab は立ち姿勢で、関節ごとの子オブジェクトに分かれています。</p>
+      <button id="btnExportUnity" type="button" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Unity書き出し (.unitypackage)</button>
+      <p class="text-slate-500 leading-relaxed">待機・歩き・攻撃のアニメーションも入ります。魔法と剣閃はプレビューだけです。</p>
     </div>
 
     <button id="btnReset" type="button" class="py-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white">設定を初期値に戻す</button>

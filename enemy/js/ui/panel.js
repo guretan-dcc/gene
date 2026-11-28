@@ -1,36 +1,73 @@
 // サイドバーと状態の同期
-import { state, applyType, resetSettings } from '../settings.js';
-import { WEAPONS } from '../model/weapons.js';
-import { HEADS } from '../model/robot.js';
-import { MOTIONS } from '../preview/motion.js';
+import { state, applyType, applyStyle, applyWeapon, resetSettings } from '../settings.js';
+import { STYLES } from '../model/styles.js';
+import { WEAPONS, canUseShield } from '../model/weapons.js';
+import { moveGroup, movesFor } from '../motion/clip.js';
+import { MOVES, PRESETS } from '../motion/moves.js';
 
 const $ = id => document.getElementById(id);
-const FIELDS = ['name', 'seed', 'height', 'bulk', 'head', 'weapon', 'bodyColor', 'jointColor', 'trimColor', 'eyeColor', 'motion'];
+const FIELDS = ['name', 'seed', 'height', 'bulk', 'weapon', 'bodyColor', 'jointColor', 'trimColor', 'eyeColor', 'magicShape'];
+const SLOTS = 4;
+const options = entries => entries.map(([value, label]) => new Option(label, value));
+const slots = () => [...document.querySelectorAll('[data-slot]')];
 
-export function syncPanel() {
-  for (const key of FIELDS) $(key).value = state[key];
-  $('shield').checked = state.shield;
-  $('heightVal').textContent = `${state.height.toFixed(2)}m`;
-  $('bulkVal').textContent = state.bulk.toFixed(2);
-  document.querySelectorAll('[data-type]').forEach(button => {
-    const active = button.dataset.type === state.type;
+function setActive(attribute, value) {
+  document.querySelectorAll(`[data-${attribute}]`).forEach(button => {
+    const active = button.dataset[attribute] === value;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
 }
 
+function syncCombo() {
+  const group = moveGroup(state.weapon);
+  const moves = [['', 'なし'], ...movesFor(state.weapon).map(id => [id, MOVES[id].label])];
+  const chosen = state.combo.split(',');
+  slots().forEach((select, i) => {
+    select.replaceChildren(...options(moves));
+    select.value = chosen[i] && MOVES[chosen[i]]?.group === group ? chosen[i] : '';
+  });
+  const presets = Object.entries(PRESETS[group]).map(([label, ids]) => [ids.join(','), label]);
+  $('preset').replaceChildren(...options([...presets, ['', '自由']]));
+  $('preset').value = presets.some(([value]) => value === state.combo) ? state.combo : '';
+  $('magicRow').hidden = group !== 'cast';
+}
+
+export function syncPanel() {
+  for (const key of FIELDS) $(key).value = state[key];
+  $('shield').checked = state.shield && canUseShield(state.weapon);
+  $('shield').disabled = !canUseShield(state.weapon);
+  $('heightVal').textContent = `${state.height.toFixed(2)}m`;
+  $('bulkVal').textContent = state.bulk.toFixed(2);
+  setActive('type', state.type);
+  setActive('style', state.style);
+  setActive('motion', state.motion);
+  syncCombo();
+}
+
 // onChange(frame): frame が true ならカメラも合わせ直す
 export function bindPanel(onChange) {
-  const fill = (id, options) => {
-    $(id).replaceChildren(...Object.entries(options).map(([value, label]) => new Option(label, value)));
+  const changed = (frame = false) => { syncPanel(); onChange(frame); };
+  const buttons = (attribute, handler) => {
+    document.querySelectorAll(`[data-${attribute}]`).forEach(button => {
+      button.addEventListener('click', () => handler(button.dataset[attribute]));
+    });
   };
-  fill('head', HEADS);
-  fill('weapon', WEAPONS);
-  fill('motion', MOTIONS);
+  $('styles').replaceChildren(...Object.entries(STYLES).map(([value, style]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'type-button';
+    button.dataset.style = value;
+    button.textContent = style.label;
+    return button;
+  }));
+  $('weapon').replaceChildren(...options(Object.entries(WEAPONS).map(([value, w]) => [value, w.label])));
 
   for (const key of FIELDS) {
     $(key).addEventListener('input', e => {
-      if (typeof state[key] === 'number') {
+      if (key === 'weapon') {
+        applyWeapon(e.target.value);
+      } else if (typeof state[key] === 'number') {
         const value = Number(e.target.value);
         if (!Number.isFinite(value) || e.target.value === '') return;
         state[key] = value;
@@ -41,16 +78,23 @@ export function bindPanel(onChange) {
       onChange(false);
     });
   }
-  $('shield').addEventListener('change', e => { state.shield = e.target.checked; onChange(false); });
-  document.querySelectorAll('[data-type]').forEach(button => {
-    button.addEventListener('click', () => { applyType(button.dataset.type); syncPanel(); onChange(true); });
+  $('shield').addEventListener('change', e => { state.shield = e.target.checked; changed(); });
+  buttons('type', type => { applyType(type); changed(true); });
+  buttons('style', style => { applyStyle(style); changed(); });
+  buttons('motion', motion => { state.motion = motion; changed(); });
+
+  // 技を変えたら、攻撃の再生に切り替える
+  const setCombo = combo => { state.combo = combo; state.motion = 'attack'; changed(); };
+  $('preset').addEventListener('input', e => { if (e.target.value) setCombo(e.target.value); });
+  slots().slice(0, SLOTS).forEach(select => {
+    select.addEventListener('input', () => setCombo(slots().map(s => s.value).filter(Boolean).join(',')));
   });
+
   $('btnRandomSeed').addEventListener('click', () => {
     state.seed = Math.floor(Math.random() * 100000);
-    syncPanel();
-    onChange(false);
+    changed();
   });
-  $('btnReset').addEventListener('click', () => { resetSettings(); syncPanel(); onChange(true); });
+  $('btnReset').addEventListener('click', () => { resetSettings(); changed(true); });
 }
 
 let toastTimer = null;

@@ -1,11 +1,14 @@
 // .unitypackage 書き出し:
-//   Assets/MyAssets/GameObjects/Enemies/<名前>/<名前>.prefab
+//   Assets/MyAssets/GameObjects/Enemies/<名前>/<名前>.prefab / <名前>.controller
 //   Assets/MyAssets/GameObjects/Enemies/<名前>/Meshes/<名前>_<部品>.asset
+//   Assets/MyAssets/GameObjects/Enemies/<名前>/Animations/<名前>_<Idle|Walk|Attack>.anim
 // GUID は名前から決まるので、同じ名前で出し直して取り込むと参照を保ったまま中身が更新される。
 import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
 import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
-import { mirrorX, measureRobot, buildRobot } from '../model/robot.js';
+import { mirrorX, measureParts, buildEnemy } from '../model/character.js';
+import { createLoopClip, createMoveClip } from '../motion/clip.js';
+import { createAnimationClip, createAnimatorController, CLIP_FILE_ID, CONTROLLER_FILE_ID } from './animation.js';
 import { createEnemyPrefab } from './prefab.js';
 
 // プロジェクトの共有マテリアル LowPolyVertexColor.mat
@@ -39,32 +42,52 @@ function boundsOf(positions) {
   return { center: min.map((v, k) => (v + max[k]) / 2), size: min.map((v, k) => max[k] - v) };
 }
 
+// .asset / .anim / .controller の .meta
+const nativeMeta = (guid, fileId) =>
+  `fileFormatVersion: 2\nguid: ${guid}\nNativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: ${fileId}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n`;
+
 export function buildAssets(settings) {
   const name = safeName(settings.name);
   const dir = `${ENEMIES_DIR}/${name}`;
-  const parts = buildRobot(settings);
-  const { max } = measureRobot(parts.filter(p => p.name !== 'Weapon' && p.name !== 'Shield'));
-  const torso = boundsOf(parts.find(p => p.name === 'Torso').mesh.positions);
-  const body = { radius: torso.size[0] * 0.55, height: max[1] };
+  const { parts, body } = buildEnemy(settings);
+  const byName = new Map(parts.map(p => [p.name, p]));
+  const isGear = p => p.name.startsWith('Weapon') || p.name === 'Shield';
+  const { max } = measureParts(parts.filter(p => !isGear(p)));
+  const torso = boundsOf(byName.get('Torso').mesh.positions);
+  const capsule = { radius: torso.size[0] * 0.55, height: max[1] };
   const assets = [];
+  const addAsset = (key, pathname, fileId, text) => {
+    const guid = stableGuid(`enemy|${name}|${key}`);
+    assets.push({ guid, pathname: `${dir}/${pathname}`, text, meta: nativeMeta(guid, fileId) });
+    return guid;
+  };
+
+  // アニメーション(座標を反転する前に作る)
+  const paths = new Map();
+  for (const p of parts) paths.set(p.name, p.parent ? `${paths.get(p.parent)}/${p.name}` : p.name);
+  const clips = {
+    Idle: createLoopClip(settings.weapon, 'idle'),
+    Walk: createLoopClip(settings.weapon, 'walk'),
+    Attack: createMoveClip(settings.weapon, settings.combo.split(','))
+  };
+  const clipGuids = Object.fromEntries(Object.entries(clips).map(([state, clip]) => [state, addAsset(
+    `anim|${state}`, `Animations/${name}_${state}.anim`, CLIP_FILE_ID,
+    createAnimationClip(`${name}_${state}`, clip, { body, parts: byName, paths })
+  )]));
+  const controllerGuid = addAsset('controller', `${name}.controller`, CONTROLLER_FILE_ID, createAnimatorController(name, clipGuids));
 
   const prefabParts = parts.map(part => {
     // プレビューは右手系なので、Unity(左手系)で左右が入れ替わらないように x を反転する
     mirrorX(part.mesh);
     const key = part.name;
-    const guid = stableGuid(`enemy|${name}|mesh|${key}`);
-    assets.push({
-      guid,
-      pathname: `${dir}/Meshes/${name}_${key}.asset`,
-      text: createMeshAsset(`${name}_${key}`, [toGeometry(part.mesh)]),
-      meta: `fileFormatVersion: 2\nguid: ${guid}\nNativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: ${MESH_FILE_ID}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n`
-    });
+    const meshGuid = addAsset(`mesh|${key}`, `Meshes/${name}_${key}.asset`, MESH_FILE_ID,
+      createMeshAsset(`${name}_${key}`, [toGeometry(part.mesh)]));
     return {
       name: key,
       parent: part.parent,
       position: [-part.position[0], part.position[1], part.position[2]],
-      meshGuid: guid,
-      trigger: key === 'Weapon' ? boundsOf(part.mesh.positions) : null
+      meshGuid,
+      trigger: key.startsWith('Weapon') ? boundsOf(part.mesh.positions) : null
     };
   });
 
@@ -72,7 +95,7 @@ export function buildAssets(settings) {
   assets.push({
     guid: prefabGuid,
     pathname: `${dir}/${name}.prefab`,
-    text: createEnemyPrefab(name, prefabParts, MATERIAL_GUID, body),
+    text: createEnemyPrefab(name, prefabParts, MATERIAL_GUID, capsule, controllerGuid),
     meta: `fileFormatVersion: 2\nguid: ${prefabGuid}\nPrefabImporter:\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n`
   });
   return assets;

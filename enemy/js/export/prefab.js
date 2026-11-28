@@ -2,14 +2,16 @@
 import {
   HEADER, COMMON, MESH_FILE_ID, gameObject, transform, meshFilter, meshRenderer
 } from '../../../shared/unity-yaml.js';
+import { CONTROLLER_FILE_ID } from './animation.js';
 
 const ROOT = 1000;
 const ROOT_TRANSFORM = 1001;
 const CAPSULE = 1002;
+const ANIMATOR = 1003;
 // 部品が増減してもシーンやアニメーションからの参照が切れないよう、部品名ごとに固定の fileID にする
 export const PART_ORDER = [
   'Hips', 'Torso', 'Head', 'UpperArmL', 'ForeArmL', 'UpperArmR', 'ForeArmR',
-  'ThighL', 'ShinL', 'ThighR', 'ShinR', 'Weapon', 'Shield'
+  'ThighL', 'ShinL', 'ThighR', 'ShinR', 'Weapon', 'Shield', 'WeaponL'
 ];
 
 const vector = v => `{x: ${v[0].toFixed(4)}, y: ${v[1].toFixed(4)}, z: ${v[2].toFixed(4)}}`;
@@ -38,15 +40,33 @@ ${COMMON}
   m_Size: ${vector(size)}
   m_Center: ${vector(center)}`;
 
+const animator = (id, owner, controllerGuid) => `--- !u!95 &${id}
+Animator:
+  serializedVersion: 5
+${COMMON}
+  m_GameObject: {fileID: ${owner}}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: ${CONTROLLER_FILE_ID}, guid: ${controllerGuid}, type: 2}
+  m_CullingMode: 1
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0`;
+
 // parts: [{ name, parent, position, meshGuid, trigger? }] / body: 本体の当たり判定
-export function createEnemyPrefab(name, parts, materialGuid, body) {
+export function createEnemyPrefab(name, parts, materialGuid, body, controllerGuid) {
   const baseId = partName => 1100 + PART_ORDER.indexOf(partName) * 10;
   const childIds = parent => parts.filter(p => p.parent === parent).map(p => baseId(p.name) + 1);
 
   const docs = [
-    gameObject(ROOT, name, [ROOT_TRANSFORM, CAPSULE], 0),
+    gameObject(ROOT, name, [ROOT_TRANSFORM, CAPSULE, ANIMATOR], 0),
     transform(ROOT_TRANSFORM, ROOT, 0, childIds(null)),
-    capsuleCollider(CAPSULE, ROOT, body)
+    capsuleCollider(CAPSULE, ROOT, body),
+    animator(ANIMATOR, ROOT, controllerGuid)
   ];
 
   for (const p of parts) {
