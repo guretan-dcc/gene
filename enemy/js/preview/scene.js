@@ -130,9 +130,9 @@ export function showEffects(effects) {
   for (const effect of effects) effectGroup.add(effectMesh(effect));
 }
 
-// attacking: 魔法や踏み込みが収まるように、前方も見える構図にする
-export function resetCamera(height, attacking = false) {
-  Object.assign(view, attacking
+// wide: 魔法や踏み込みが収まるように、前方も見える構図にする
+export function resetCamera(height, wide = false) {
+  Object.assign(view, wide
     ? { yaw: 1.15, pitch: 0.22, distance: height * 3.6, targetY: height * 0.6, targetZ: height * 0.7 }
     : { yaw: 0.6, pitch: 0.18, distance: height * 2.4, targetY: height * 0.52, targetZ: 0 });
 }

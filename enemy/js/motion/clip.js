@@ -1,7 +1,8 @@
 // 動き(クリップ)を作り、時刻ごとの関節の回転にする。Three.js に依存しない
-import { WEAPONS } from '../model/weapons.js';
+import { WEAPONS, canUseShield } from '../model/weapons.js';
+import { STYLES } from '../model/styles.js';
 import { MOVES } from './moves.js';
-import { stancePose } from './stances.js';
+import { stancePose, guardPose } from './stances.js';
 import { add, sub, scale, rotate, multiply, conjugate, fromEuler, slerp, solveArm } from './math.js';
 
 const TAU = Math.PI * 2;
@@ -18,7 +19,40 @@ export function moveGroup(weapon) {
   return stance === 'staff' || stance === 'bare' ? 'cast' : 'melee';
 }
 
-export const movesFor = weapon => Object.keys(MOVES).filter(id => MOVES[id].group === moveGroup(weapon));
+// 動きの一覧(プレビューの切り替えと、書き出すアニメーション名)。loop 以外は MOVES から作る
+export const MOTIONS = {
+  idle: { label: '待機', name: 'Idle', loop: 2.8 },
+  walk: { label: '歩き', name: 'Walk', loop: 1.1 },
+  run: { label: '走り', name: 'Run', loop: 0.64 },
+  guard: { label: '防御', name: 'Guard', loop: 2.2 },
+  attack: { label: '攻撃', name: 'Attack' },
+  block: { label: '受け', name: 'Block' },
+  parried: { label: '弾かれ', name: 'Parried' },
+  hit: { label: '被弾', name: 'Hit' },
+  dodgeBack: { label: '後ろ回避', name: 'DodgeBack' },
+  dodgeSide: { label: '横跳び', name: 'DodgeSide' },
+  roar: { label: '威嚇', name: 'Roar' },
+  die: { label: '倒れる', name: 'Die' }
+};
+
+// その敵が使える攻撃の技
+export function movesFor({ weapon, shield, style }) {
+  const has = {
+    shield: shield && canUseShield(weapon),
+    legs: !STYLES[style]?.shape.hover
+  };
+  return Object.keys(MOVES).filter(id => MOVES[id].group === moveGroup(weapon) && (!MOVES[id].needs || has[MOVES[id].needs]));
+}
+
+export function createClip(settings, motion) {
+  const { weapon } = settings;
+  if (MOTIONS[motion]?.loop) return createLoopClip(weapon, motion);
+  if (motion === 'attack') {
+    const usable = movesFor(settings);
+    return createMoveClip(weapon, settings.combo.split(',').filter(id => usable.includes(id)));
+  }
+  return createMoveClip(weapon, [motion]);
+}
 
 const mixValue = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t);
 const mixPose = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k, mixValue(a[k], b[k], t)]));
@@ -26,16 +60,18 @@ const mixPose = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k, mixV
 // 技を順につないだクリップ。技と技の間は構えに戻らず、次の振りかぶりへつなげる
 export function createMoveClip(weapon, moveIds) {
   const stance = WEAPONS[weapon].stance;
-  const base = stancePose(stance);
-  const moves = moveIds.map(id => MOVES[id]).filter(m => m && m.group === moveGroup(weapon));
+  const moves = moveIds.map(id => MOVES[id]).filter(m => m && (m.group === 'react' || m.group === moveGroup(weapon)));
+  const base = moves[0]?.fromGuard ? guardPose(stance) : stancePose(stance);
   const keys = [{ time: 0, pose: base, ease: 'linear' }];
   const trails = [];
   const fires = [];
   const impacts = [];
+  const strikes = [];
   let time = 0;
 
   for (const move of moves) {
     const times = [];
+    const begin = time;
     let pose = base;
     for (const k of move.keys) {
       time += k.duration;
@@ -45,24 +81,39 @@ export function createMoveClip(weapon, moveIds) {
       keys.push({ time, pose: stance === 'two' ? { ...pose, ik: k.pose.ik ?? 1 } : pose, ease: k.ease });
       times.push(time);
     }
-    if (move.trail) trails.push({ start: times[move.trail[0]], end: times[move.trail[1]] });
+    for (let i = 0; i < (move.trail?.length || 0); i += 2) {
+      trails.push({ start: times[move.trail[i]], end: times[move.trail[i + 1]] });
+    }
     if (move.fire !== undefined) {
-      fires.push({ time: times[move.fire], start: times[0] - move.keys[0].duration, spell: move.spell });
+      let start = begin;
+      for (const index of [].concat(move.fire)) {
+        fires.push({ time: times[index], start, spell: move.spell });
+        start = times[index];
+      }
     }
     if (move.impact !== undefined) impacts.push(times[move.impact]);
+    if (move.strike !== undefined) strikes.push({ time: move.strike < 0 ? begin : times[move.strike], move });
     // 1回転した後は、見た目が同じ角度へ戻してから次へつなぐ
     const last = keys[keys.length - 1].pose;
     if (Math.abs(last.root[2]) > Math.PI) {
       keys.push({ time, pose: { ...last, root: [last.root[0], last.root[1], last.root[2] - TAU] }, ease: 'linear' });
     }
   }
-  const recover = moves.length ? moves[moves.length - 1].recover : 0.1;
-  keys.push({ time: time + recover, pose: base, ease: 'inout' });
-  return { stance, weapon, keys, trails, fires, impacts, duration: time + recover, loop: false };
+  // hold の動きは構えに戻らず、最後の姿勢のまま終わる
+  const last = moves[moves.length - 1];
+  if (!last?.hold) {
+    time += last ? last.recover : 0.1;
+    keys.push({ time, pose: base, ease: 'inout' });
+  }
+  const kind = moves[0]?.group === 'react' ? moveIds[0] : 'attack';
+  return { stance, weapon, kind, keys, trails, fires, impacts, strikes, duration: time, loop: false };
 }
 
 export function createLoopClip(weapon, kind) {
-  return { stance: WEAPONS[weapon].stance, weapon, kind, trails: [], fires: [], impacts: [], duration: kind === 'walk' ? 1.1 : 2.8, loop: true };
+  return {
+    stance: WEAPONS[weapon].stance, weapon, kind, trails: [], fires: [], impacts: [], strikes: [],
+    duration: MOTIONS[kind].loop, loop: true
+  };
 }
 
 function sampleKeys(keys, time) {
@@ -76,12 +127,12 @@ function sampleKeys(keys, time) {
 }
 
 function loopPose(clip, time, hover) {
-  const pose = { ...stancePose(clip.stance) };
+  const pose = { ...(clip.kind === 'guard' ? guardPose(clip.stance) : stancePose(clip.stance)) };
   const phase = time / clip.duration * TAU;
   const shift = (key, offset) => {
     pose[key] = Array.isArray(pose[key]) ? pose[key].map((v, i) => v + offset[i]) : pose[key] + offset;
   };
-  if (clip.kind === 'idle') {
+  if (clip.kind === 'idle' || clip.kind === 'guard') {
     const breath = Math.sin(phase);
     shift('root', [breath * (hover ? 0.05 : 0.008) - (hover ? 0 : 0.01), 0, 0]);
     shift('torso', [breath * 0.025, 0, 0]);
@@ -89,18 +140,20 @@ function loopPose(clip, time, hover) {
     shift('armR', [breath * 0.025, 0, 0]);
     shift('armL', [breath * 0.025, 0, 0]);
   } else {
+    const run = clip.kind === 'run';
     const swing = Math.sin(phase);
     const bounce = Math.abs(Math.cos(phase));
-    shift('root', [hover ? Math.sin(phase * 2) * 0.03 : bounce * 0.045 - 0.04, 0, 0]);
-    shift('torso', [hover ? 0.16 : 0.08, swing * 0.09, 0]);
-    shift('head', [hover ? -0.1 : -0.05, -swing * 0.08, 0]);
-    pose.legR = swing * 0.55;
-    pose.legL = -swing * 0.55;
-    pose.kneeR = 0.15 + Math.max(0, -Math.cos(phase)) * 0.9;
-    pose.kneeL = 0.15 + Math.max(0, Math.cos(phase)) * 0.9;
+    shift('root', [hover ? Math.sin(phase * 2) * 0.03 : bounce * (run ? 0.12 : 0.045) - (run ? 0.1 : 0.04), 0, 0]);
+    shift('torso', [(hover ? 0.16 : 0.08) + (run ? 0.24 : 0), swing * (run ? 0.16 : 0.09), 0]);
+    shift('head', [(hover ? -0.1 : -0.05) - (run ? 0.2 : 0), -swing * (run ? 0.14 : 0.08), 0]);
+    pose.legR = swing * (run ? 0.9 : 0.55) - (run ? 0.15 : 0);
+    pose.legL = -swing * (run ? 0.9 : 0.55) - (run ? 0.15 : 0);
+    pose.kneeR = 0.15 + Math.max(0, -Math.cos(phase)) * (run ? 1.6 : 0.9) + (run ? 0.2 : 0);
+    pose.kneeL = 0.15 + Math.max(0, Math.cos(phase)) * (run ? 1.6 : 0.9) + (run ? 0.2 : 0);
     // 武器を持つ腕は小さく振る
-    const armR = clip.stance === 'bare' ? 0.35 : 0.1;
-    const armL = clip.stance === 'bare' || clip.stance === 'one' || clip.stance === 'staff' ? 0.35 : 0.08;
+    const speed = run ? 1.8 : 1;
+    const armR = (clip.stance === 'bare' ? 0.35 : 0.1) * speed;
+    const armL = (clip.stance === 'bare' || clip.stance === 'one' || clip.stance === 'staff' ? 0.35 : 0.08) * speed;
     shift('armR', [-swing * armR, 0, 0]);
     shift('armL', [swing * armL, 0, 0]);
   }
@@ -120,7 +173,7 @@ function poseAt(clip, time, hover) {
     if (name === 'root') continue;
     pose[name] = sampleKeys(clip.keys, time + lead)[name];
   }
-  if (clip.stance === 'dual') {
+  if (clip.stance === 'dual' && clip.kind === 'attack') {
     // 左手は右手を鏡写しにして少し遅らせる
     const late = sampleKeys(clip.keys, Math.max(0, time - DUAL_DELAY));
     const base = clip.keys[0].pose;
@@ -170,12 +223,58 @@ function holdWithBothHands(rotations, body, { from, to, z, pole }, weight) {
   }
 }
 
+// 刃などの +z を direction の向きにする回転
+function pointAt(direction) {
+  const [x, y, z] = scale(direction, 1 / Math.hypot(...direction));
+  return fromEuler([-Math.asin(y), Math.atan2(x, z), 0]);
+}
+
+// 防御の構え: 盾があれば盾を、なければ武器や両手を体の正面へ持ってくる(胴から見た座標)
+function applyGuard(rotations, body, stance, pose) {
+  const weight = Math.min(1, pose.guard);
+  const u = body.u;
+  const height = body.shoulder.R[1];
+  const front = body.front + (0.2 + 0.22 * pose.bash) * u;
+  const reachTo = (side, x, dy, dz, pole) => {
+    const solved = solveArm(body.shoulder[side], [x * u, height + dy * u, front + dz * u],
+      body.upperArm, body.foreArm, pole);
+    for (const [name, q] of [[`UpperArm${side}`, solved.upper], [`ForeArm${side}`, solved.fore]]) {
+      rotations.set(name, slerp(rotations.get(name), q, weight));
+    }
+    return multiply(solved.upper, solved.fore);
+  };
+  const aimWeapon = (name, fore, rotation) =>
+    rotations.set(name, slerp(rotations.get(name), multiply(conjugate(fore), rotation), weight));
+  const right = [-0.9, -0.6, -0.2];
+  const left = [0.9, -0.6, -0.2];
+
+  if (body.hasShield) {
+    const fore = reachTo('L', -0.04, -0.08, 0, left);
+    // 盾の表(+x)を正面へ向ける
+    aimWeapon('Shield', fore, fromEuler([0, -Math.PI / 2, 0]));
+  } else if (stance === 'one' || stance === 'two') {
+    aimWeapon('Weapon', reachTo('R', -0.14, -0.24, 0, right), pointAt([0.55, 0.8, 0.12]));
+  } else if (stance === 'staff') {
+    aimWeapon('Weapon', reachTo('R', -0.12, -0.16, 0.03, right), pointAt([0.92, 0.38, 0.1]));
+    reachTo('L', 0.2, -0.04, 0.02, left);
+  } else if (stance === 'dual') {
+    aimWeapon('Weapon', reachTo('R', -0.14, -0.2, 0, right), pointAt([0.6, 0.78, 0.12]));
+    aimWeapon('WeaponL', reachTo('L', 0.14, -0.2, 0.07, left), pointAt([-0.6, 0.78, 0.12]));
+  } else if (stance === 'bow') {
+    reachTo('R', 0.06, -0.06, -0.04, right);
+    reachTo('L', -0.06, -0.14, 0.03, left);
+  } else {
+    reachTo('R', -0.18, -0.08, 0.05, right);
+    reachTo('L', 0.18, -0.08, 0.05, left);
+  }
+}
+
 // 戻り値: { rotations: Map<部品名, 回転>, hips: [x, y, z] のずれ, draw: 弓の引き具合 }
 export function sampleClip(clip, time, body) {
   const pose = poseAt(clip, clip.loop ? time % clip.duration : Math.min(time, clip.duration), body.hover);
   const weapon = WEAPONS[clip.weapon];
   const rotations = new Map([
-    ['Hips', fromEuler([0, pose.root[2], 0])],
+    ['Hips', fromEuler([pose.tilt[0], pose.root[2], pose.tilt[1]])],
     ['Torso', fromEuler(pose.torso)],
     ['Head', fromEuler(pose.head)]
   ]);
@@ -189,6 +288,8 @@ export function sampleClip(clip, time, body) {
   rotations.set('WeaponL', fromEuler(pose.wristL));
   rotations.set('Shield', [0, 0, 0, 1]);
 
+  if (pose.guard > 0.001) applyGuard(rotations, body, clip.stance, pose);
+
   // 添える手: 両手武器は左手を柄へ、弓は右手を弦へ合わせる
   const follow = clip.stance === 'two' ? { from: 'R', to: 'L', z: weapon.off, pole: [0.8, -0.6, -0.2] }
     : clip.stance === 'bow' ? { from: 'L', to: 'R', z: weapon.string - pose.draw * 0.36, pole: [-0.9, -0.15, -0.5] }
@@ -196,7 +297,9 @@ export function sampleClip(clip, time, body) {
   if (follow && pose.ik > 0.001) holdWithBothHands(rotations, body, follow, Math.min(1, pose.ik));
   // 浮いているキャラクターは前後と回転だけを使い、沈み込みは小さくする
   const height = body.hover ? pose.root[0] * 0.5 : pose.root[0];
-  return { rotations, hips: [0, height * body.u, pose.root[1] * body.u], draw: pose.draw };
+  // 倒れるときは、体の厚みが地面に乗る高さまで下ろす
+  const y = height * body.u - pose.drop * (body.hipY - body.lie);
+  return { rotations, hips: [pose.side * body.u, y, pose.root[1] * body.u], draw: pose.draw };
 }
 
 // ある時刻の姿勢で、部品内の点がワールドのどこにあるかを求める

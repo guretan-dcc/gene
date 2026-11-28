@@ -43,11 +43,7 @@
     </div>
 
     <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
-      <div class="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1">
-        <button type="button" data-motion="idle" class="type-button">待機</button>
-        <button type="button" data-motion="walk" class="type-button">歩き</button>
-        <button type="button" data-motion="attack" class="type-button">攻撃</button>
-      </div>
+      <div id="motions" class="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1"></div>
       <label class="flex items-center justify-between gap-2"><span class="text-slate-300">連続技</span>
         <select id="preset" class="field"></select>
       </label>
@@ -92,7 +88,7 @@
         <input type="text" id="name" maxlength="40" class="field">
       </label>
       <button id="btnExportUnity" type="button" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Unity書き出し (.unitypackage)</button>
-      <p class="text-slate-500 leading-relaxed">待機・歩き・攻撃のアニメーションも入ります。魔法と剣閃はプレビューだけです。</p>
+      <p class="text-slate-500 leading-relaxed">全部の動きのアニメーションも入ります。魔法・剣閃・火花などの演出はプレビューだけです。</p>
     </div>
 
     <button id="btnReset" type="button" class="py-1.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white">設定を初期値に戻す</button>

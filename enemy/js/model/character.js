@@ -93,6 +93,8 @@ export function buildEnemy(settings) {
     body: {
       u: d.u, hover: d.hover, weaponScale,
       upperArm: d.upperArm, foreArm: d.foreArm,
+      hipY: d.thigh + d.shin, front: d.chestD / 2, lie: d.chestD * 0.55,
+      hasShield: parts.some(p => p.name === 'Shield'),
       shoulder: { L: [shoulderX, shoulderY, 0], R: [-shoulderX, shoulderY, 0] }
     }
   };

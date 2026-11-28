@@ -115,42 +115,73 @@ ${curve(paths.get('Hips'), times, positions)}
 `;
 }
 
-// 状態: Idle(初期) ⇔ Walk は bool の Walk で切り替え、trigger の Attack でどこからでも攻撃して Idle に戻る
+// 状態の切り替え条件。bool は続く状態、trigger は1回だけ再生する動き
+const BOOLS = ['Walk', 'Run', 'Guard', 'Dead'];
+const TRIGGERS = ['Attack', 'Block', 'Parried', 'Hit', 'DodgeBack', 'DodgeSide', 'Roar'];
+
+// 遷移の一覧。from が null ならどの状態からでも。exit は再生し終えてから移る
+function transitions() {
+  const list = [{ from: null, to: 'Die', when: ['Dead'] }];
+  for (const trigger of TRIGGERS) list.push({ from: null, to: trigger, when: [trigger], unless: ['Dead'], duration: 0.1 });
+  // 立ち・歩き・走り・防御の間は bool に合わせて移り変わる(上にあるものほど優先)
+  const moving = ['Idle', 'Walk', 'Run'];
+  for (const from of moving) {
+    list.push({ from, to: 'Guard', when: ['Guard'] });
+    if (from !== 'Run') list.push({ from, to: 'Run', when: ['Run'] });
+    if (from === 'Idle') list.push({ from, to: 'Walk', when: ['Walk'] });
+    if (from === 'Walk') list.push({ from, to: 'Idle', unless: ['Walk'] });
+    if (from === 'Run') list.push({ from, to: 'Idle', unless: ['Run'] });
+  }
+  list.push({ from: 'Guard', to: 'Idle', unless: ['Guard'] });
+  // 1回の動きは終わったら戻る。受けの後は、防御を続けているなら防御へ
+  list.push({ from: 'Block', to: 'Guard', when: ['Guard'], exit: true });
+  for (const from of TRIGGERS) list.push({ from, to: 'Idle', exit: true });
+  list.push({ from: 'Die', to: 'Idle', unless: ['Dead'] });
+  return list;
+}
+
 export function createAnimatorController(name, clipGuids) {
-  const STATES = { Idle: 110200001, Walk: 110200002, Attack: 110200003 };
+  const names = Object.keys(clipGuids);
+  const stateId = stateName => 110200001 + names.indexOf(stateName);
+  const links = transitions().map((link, i) => ({ ...link, id: 110100001 + i }));
   const MACHINE = 110700000;
 
-  const transition = (id, to, { condition, exitTime, duration = 0.15 }) => `--- !u!1101 &${id}
+  // m_ConditionMode: 1 = true(trigger を含む)、2 = false
+  const transition = ({ id, to, when = [], unless = [], exit = false, duration = 0.15 }) => {
+    const conditions = [...when.map(p => [p, 1]), ...unless.map(p => [p, 2])];
+    return `--- !u!1101 &${id}
 AnimatorStateTransition:
 ${COMMON}
   m_Name: 
-  m_Conditions:${condition ? `
-  - m_ConditionMode: ${condition[1]}
-    m_ConditionEvent: ${condition[0]}
-    m_EventTreshold: 0` : ' []'}
+  m_Conditions:${conditions.length ? conditions.map(([parameterName, mode]) => `
+  - m_ConditionMode: ${mode}
+    m_ConditionEvent: ${parameterName}
+    m_EventTreshold: 0`).join('') : ' []'}
   m_DstStateMachine: {fileID: 0}
-  m_DstState: {fileID: ${STATES[to]}}
+  m_DstState: {fileID: ${stateId(to)}}
   m_Solo: 0
   m_Mute: 0
   m_IsExit: 0
   serializedVersion: 3
   m_TransitionDuration: ${duration}
   m_TransitionOffset: 0
-  m_ExitTime: ${exitTime ?? 0}
-  m_HasExitTime: ${exitTime === undefined ? 0 : 1}
+  m_ExitTime: ${exit ? 0.95 : 0}
+  m_HasExitTime: ${exit ? 1 : 0}
   m_HasFixedDuration: 1
   m_InterruptionSource: 0
   m_OrderedInterruption: 1
   m_CanTransitionToSelf: 0`;
+  };
+  const from = stateName => links.filter(link => link.from === stateName).map(link => link.id);
 
-  const state = (stateName, transitions) => `--- !u!1102 &${STATES[stateName]}
+  const state = stateName => `--- !u!1102 &${stateId(stateName)}
 AnimatorState:
 ${COMMON}
   serializedVersion: 6
   m_Name: ${stateName}
   m_Speed: 1
   m_CycleOffset: 0
-  m_Transitions:${transitions.length ? transitions.map(id => `\n  - {fileID: ${id}}`).join('') : ' []'}
+  m_Transitions:${from(stateName).map(id => `\n  - {fileID: ${id}}`).join('') || ' []'}
   m_StateMachineBehaviours: []
   m_Position: {x: 50, y: 50, z: 0}
   m_IKOnFeet: 0
@@ -167,7 +198,6 @@ ${COMMON}
   m_CycleOffsetParameter: 
   m_TimeParameter: `;
 
-  // m_ConditionMode: 1 = true(trigger を含む)、2 = false
   const parameter = (paramName, type) => `  - m_Name: ${paramName}
     m_Type: ${type}
     m_DefaultFloat: 0
@@ -175,9 +205,9 @@ ${COMMON}
     m_DefaultBool: 0
     m_Controller: {fileID: ${CONTROLLER_FILE_ID}}`;
 
-  const children = Object.values(STATES).map((id, i) => `  - serializedVersion: 1
-    m_State: {fileID: ${id}}
-    m_Position: {x: 300, y: ${i * 90}, z: 0}`);
+  const children = names.map((stateName, i) => `  - serializedVersion: 1
+    m_State: {fileID: ${stateId(stateName)}}
+    m_Position: {x: ${300 + 250 * Math.floor(i / 6)}, y: ${(i % 6) * 90}, z: 0}`);
 
   return `${HEADER}--- !u!91 &${CONTROLLER_FILE_ID}
 AnimatorController:
@@ -185,8 +215,7 @@ ${COMMON}
   m_Name: ${name}
   serializedVersion: 5
   m_AnimatorParameters:
-${parameter('Walk', 4)}
-${parameter('Attack', 9)}
+${[...BOOLS.map(p => parameter(p, 4)), ...TRIGGERS.map(p => parameter(p, 9))].join('\n')}
   m_AnimatorLayers:
   - serializedVersion: 5
     m_Name: Base Layer
@@ -208,8 +237,7 @@ ${COMMON}
   m_ChildStates:
 ${children.join('\n')}
   m_ChildStateMachines: []
-  m_AnyStateTransitions:
-  - {fileID: 110100001}
+  m_AnyStateTransitions:${from(null).map(id => `\n  - {fileID: ${id}}`).join('')}
   m_EntryTransitions: []
   m_StateMachineTransitions: {}
   m_StateMachineBehaviours: []
@@ -217,13 +245,8 @@ ${children.join('\n')}
   m_EntryPosition: {x: 50, y: 120, z: 0}
   m_ExitPosition: {x: 800, y: 120, z: 0}
   m_ParentStateMachinePosition: {x: 800, y: 20, z: 0}
-  m_DefaultState: {fileID: ${STATES.Idle}}
-${state('Idle', [110100002])}
-${state('Walk', [110100003])}
-${state('Attack', [110100004])}
-${transition(110100001, 'Attack', { condition: ['Attack', 1], duration: 0.1 })}
-${transition(110100002, 'Walk', { condition: ['Walk', 1] })}
-${transition(110100003, 'Idle', { condition: ['Walk', 2] })}
-${transition(110100004, 'Idle', { exitTime: 0.95 })}
+  m_DefaultState: {fileID: ${stateId('Idle')}}
+${names.map(state).join('\n')}
+${links.map(transition).join('\n')}
 `;
 }

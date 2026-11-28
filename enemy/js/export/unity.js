@@ -1,13 +1,13 @@
 // .unitypackage 書き出し:
 //   Assets/MyAssets/GameObjects/Enemies/<名前>/<名前>.prefab / <名前>.controller
 //   Assets/MyAssets/GameObjects/Enemies/<名前>/Meshes/<名前>_<部品>.asset
-//   Assets/MyAssets/GameObjects/Enemies/<名前>/Animations/<名前>_<Idle|Walk|Attack>.anim
+//   Assets/MyAssets/GameObjects/Enemies/<名前>/Animations/<名前>_<動き>.anim
 // GUID は名前から決まるので、同じ名前で出し直して取り込むと参照を保ったまま中身が更新される。
 import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
 import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
 import { mirrorX, measureParts, buildEnemy } from '../model/character.js';
-import { createLoopClip, createMoveClip } from '../motion/clip.js';
+import { MOTIONS, createClip } from '../motion/clip.js';
 import { createAnimationClip, createAnimatorController, CLIP_FILE_ID, CONTROLLER_FILE_ID } from './animation.js';
 import { createEnemyPrefab } from './prefab.js';
 
@@ -65,11 +65,7 @@ export function buildAssets(settings) {
   // アニメーション(座標を反転する前に作る)
   const paths = new Map();
   for (const p of parts) paths.set(p.name, p.parent ? `${paths.get(p.parent)}/${p.name}` : p.name);
-  const clips = {
-    Idle: createLoopClip(settings.weapon, 'idle'),
-    Walk: createLoopClip(settings.weapon, 'walk'),
-    Attack: createMoveClip(settings.weapon, settings.combo.split(','))
-  };
+  const clips = Object.fromEntries(Object.entries(MOTIONS).map(([motion, m]) => [m.name, createClip(settings, motion)]));
   const clipGuids = Object.fromEntries(Object.entries(clips).map(([state, clip]) => [state, addAsset(
     `anim|${state}`, `Animations/${name}_${state}.anim`, CLIP_FILE_ID,
     createAnimationClip(`${name}_${state}`, clip, { body, parts: byName, paths })

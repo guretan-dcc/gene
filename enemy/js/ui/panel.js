@@ -2,7 +2,7 @@
 import { state, applyType, applyStyle, applyWeapon, resetSettings } from '../settings.js';
 import { STYLES } from '../model/styles.js';
 import { WEAPONS, canUseShield } from '../model/weapons.js';
-import { moveGroup, movesFor } from '../motion/clip.js';
+import { MOTIONS, moveGroup, movesFor } from '../motion/clip.js';
 import { MOVES, PRESETS } from '../motion/moves.js';
 
 const $ = id => document.getElementById(id);
@@ -21,13 +21,17 @@ function setActive(attribute, value) {
 
 function syncCombo() {
   const group = moveGroup(state.weapon);
-  const moves = [['', 'なし'], ...movesFor(state.weapon).map(id => [id, MOVES[id].label])];
-  const chosen = state.combo.split(',');
+  const usable = movesFor(state);
+  const moves = [['', 'なし'], ...usable.map(id => [id, MOVES[id].label])];
+  // 盾や脚がなくなって使えない技は、表示と再生から外れる
+  const chosen = state.combo.split(',').filter(id => usable.includes(id));
   slots().forEach((select, i) => {
     select.replaceChildren(...options(moves));
-    select.value = chosen[i] && MOVES[chosen[i]]?.group === group ? chosen[i] : '';
+    select.value = chosen[i] || '';
   });
-  const presets = Object.entries(PRESETS[group]).map(([label, ids]) => [ids.join(','), label]);
+  const presets = Object.entries(PRESETS[group])
+    .filter(([, ids]) => ids.every(id => usable.includes(id)))
+    .map(([label, ids]) => [ids.join(','), label]);
   $('preset').replaceChildren(...options([...presets, ['', '自由']]));
   $('preset').value = presets.some(([value]) => value === state.combo) ? state.combo : '';
   $('magicRow').hidden = group !== 'cast';
@@ -59,6 +63,14 @@ export function bindPanel(onChange) {
     button.className = 'type-button';
     button.dataset.style = value;
     button.textContent = style.label;
+    return button;
+  }));
+  $('motions').replaceChildren(...Object.entries(MOTIONS).map(([value, motion]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'type-button';
+    button.dataset.motion = value;
+    button.textContent = motion.label;
     return button;
   }));
   $('weapon').replaceChildren(...options(Object.entries(WEAPONS).map(([value, w]) => [value, w.label])));

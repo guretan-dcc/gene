@@ -5,6 +5,8 @@ import { add, sub, scale } from './math.js';
 
 const TRAIL_TIME = 0.14;   // 剣閃が残る時間
 const TRAIL_STEPS = 10;
+const ENEMY_SIDE = '#ff6b4a';  // 敵に向かってくる攻撃の色
+const FLIGHT = 0.35;           // 向かってくる攻撃が届くまでの時間
 const mix = (a, b, t) => add(a, scale(sub(b, a), t));
 const clamp = t => Math.max(0, Math.min(1, t));
 
@@ -46,6 +48,65 @@ export function sampleEffects(clip, time, { parts, body, color, shape }) {
     effects.push({ kind: 'ring', position: [tip[0], 0.03, tip[2]], radius: (0.2 + 1.5 * (1 - (1 - t) ** 2)) * u, color, alpha: 1 - t });
   }
 
+  // 火花: 点から放射状に飛び散る線
+  const sparks = (center, age, tint) => {
+    if (age < 0 || age > 0.3) return;
+    const t = age / 0.3;
+    for (let i = 0; i < 10; i++) {
+      const angle = i * 2.4;
+      const direction = [Math.cos(angle), Math.sin(angle), 0.35 + (i % 3) * 0.3];
+      const from = add(center, scale(direction, (0.05 + 0.5 * t) * u));
+      effects.push({ kind: 'line', from, to: add(from, scale(direction, 0.18 * (1 - t) * u)), width: 0.025 * u, color: tint, alpha: 1 - t });
+    }
+    effects.push({ kind: 'ring', position: center, radius: (0.08 + 0.45 * t) * u, color: tint, alpha: (1 - t) * 0.8 });
+  };
+
+  // 何かがぶつかる瞬間
+  for (const { time: when, move } of clip.strikes) {
+    const age = time - when;
+    const sample = at(when);
+    const shieldFront = () => worldPoint(sample, parts, 'Shield', [0.12 * body.weaponScale, 0, 0]);
+    const chest = worldPoint(sample, parts, 'Torso', [0, body.shoulder.R[1] * 0.6, body.front]);
+    if (clip.kind === 'attack') {
+      // 盾打ちと蹴りが当たる位置
+      const point = move.needs === 'shield' && parts.has('Shield') ? shieldFront()
+        : worldPoint(sample, parts, 'ShinR', [0, -0.35 * u, 0.15 * u]);
+      sparks(point, age, color);
+      continue;
+    }
+    if (clip.kind === 'parried') {
+      sparks(bladePoint(sample, parts.has('Weapon') ? 'Weapon' : 'ForeArmR', weapon.blade ? weapon.blade[1] : 0), age, '#ffe9b0');
+      continue;
+    }
+    if (clip.kind === 'die') continue;
+    let point = chest;
+    if (clip.kind === 'block') {
+      if (parts.has('Shield')) point = shieldFront();
+      else if (weapon.blade) point = bladePoint(sample, 'Weapon', weapon.blade[0]);
+      else point = add(chest, [0, 0.1 * u, 0.4 * u]);
+    }
+    // 回避は、構えていた位置を通り抜けていく
+    if (move.dodge) point = worldPoint(at(0), parts, 'Torso', [0, body.shoulder.R[1] * 0.6, 0]);
+    const from = add(point, [0.3 * u, 0.2 * u, 3.0 * u]);
+    const flight = age / FLIGHT + 1;
+    const end = move.dodge ? 1.8 : 1;
+    if (flight >= 0 && flight < end) {
+      const head = add(from, scale(sub(point, from), flight));
+      effects.push({ kind: 'line', from: add(head, scale(sub(from, point), 0.2)), to: head, width: 0.07 * u, color: ENEMY_SIDE, alpha: 1 });
+    }
+    if (!move.dodge) sparks(point, age, clip.kind === 'block' ? '#ffe9b0' : ENEMY_SIDE);
+  }
+
+  // 盾がない魔法使いの防御は、正面の障壁で表す
+  const casting = clip.stance === 'bare' || clip.stance === 'staff';
+  if (casting && !body.hasShield && (clip.kind === 'guard' || clip.kind === 'block')) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+    const center = worldPoint(at(time), parts, 'Torso', [0, body.shoulder.R[1] * 0.7, body.front + 0.55 * u]);
+    for (const [radius, alpha] of [[0.62, 0.7], [0.42, 0.35]]) {
+      effects.push({ kind: 'ring', position: center, radius: (radius + 0.03 * pulse) * u, color, alpha });
+    }
+  }
+
   const target = [0, 0.9 * u, 3.4 * u];
   const solid = (position, size, alpha = 1) =>
     effects.push({ kind: 'solid', shape, position, size: size * u, spin: time * 5, color, alpha });
@@ -65,17 +126,27 @@ export function sampleEffects(clip, time, { parts, body, color, shape }) {
       ? worldPoint(sample, parts, 'Weapon', [0, 0, (weapon.muzzle || 0) * body.weaponScale])
       : worldPoint(sample, parts, 'ForeArmR', [0, -body.foreArm - 0.06 * u, 0]));
 
-    if (fire.spell === 'arrow') {
+    if (['arrow', 'triple', 'arc'].includes(fire.spell)) {
       const drawn = at(Math.min(time, fire.time));
       if (charging && drawn.draw > 0.02) {
         const nock = worldPoint(drawn, parts, 'ForeArmR', [0, -body.foreArm, 0]);
         const grip = worldPoint(drawn, parts, 'Weapon');
         effects.push({ kind: 'line', from: nock, to: add(grip, [0, 0, 0.12 * u]), width: 0.018 * u, color, alpha: 1 });
       }
-      if (age >= 0 && age < 0.32) {
+      const flight = fire.spell === 'arc' ? 0.8 : 0.32;
+      if (age >= 0 && age < flight) {
         const from = worldPoint(at(fire.time), parts, 'Weapon');
-        const head = mix(from, [0, from[1], target[2] + u], age / 0.32);
-        effects.push({ kind: 'line', from: sub(head, [0, 0, 0.7 * u]), to: head, width: 0.022 * u, color, alpha: 1 });
+        for (const spread of fire.spell === 'triple' ? [-0.9, 0, 0.9] : [0]) {
+          // 曲射は山なりに飛んで地面へ落ちる
+          const position = t => (fire.spell === 'arc'
+            ? add(mix(from, [0, 0.05, target[2] + u], t), [0, Math.sin(Math.PI * t) * 1.8 * u, 0])
+            : mix(from, [spread * u, from[1], target[2] + u], t));
+          const t = age / flight;
+          const head = position(t);
+          const back = sub(position(t - 0.05), head);
+          const tail = add(head, scale(back, 0.7 * u / (Math.hypot(...back) || 1)));
+          effects.push({ kind: 'line', from: tail, to: head, width: 0.022 * u, color, alpha: 1 });
+        }
       }
     } else if (fire.spell === 'shot') {
       if (charging) solid(source(at(time)), 0.03 + 0.15 * charge, 0.4 + 0.6 * charge);
@@ -87,6 +158,20 @@ export function sampleEffects(clip, time, { parts, body, color, shape }) {
         }
       }
       burst(target, age - 0.45, 0.25);
+    } else if (fire.spell === 'nova') {
+      // 自分の周りに集めてから、輪になって広げる
+      for (let i = 0; i < 8; i++) {
+        const angle = i / 8 * Math.PI * 2;
+        const around = (radius, y) => [Math.cos(angle) * radius * u, y * u, Math.sin(angle) * radius * u];
+        if (charging) solid(around(1.4 - 0.7 * charge, 0.3 + 0.9 * charge), 0.06 + 0.12 * charge, charge);
+        if (age >= 0 && age < 0.55) solid(around(0.7 + 2.0 * (1 - (1 - age / 0.55) ** 2), 0.25), 0.24, 1 - age / 0.55);
+      }
+      if (age >= 0 && age < 0.55) {
+        const t = age / 0.55;
+        for (const delay of [1, 0.7]) {
+          effects.push({ kind: 'ring', position: [0, 0.03, 0], radius: (0.4 + 2.5 * (1 - (1 - t) ** 2)) * delay * u, color, alpha: 1 - t });
+        }
+      }
     } else if (fire.spell === 'drop') {
       // 目標の上に現れて落ちる
       [[0, 0, 0], [-0.8, 0.35, 0.08], [0.8, -0.3, 0.16]].forEach(([x, z, delay]) => {

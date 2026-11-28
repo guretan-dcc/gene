@@ -1,7 +1,7 @@
 // 起動処理
 import { state, saveSettings, restoreSettings } from './settings.js';
 import { buildEnemy } from './model/character.js';
-import { createMoveClip, createLoopClip, sampleClip } from './motion/clip.js';
+import { createClip, sampleClip } from './motion/clip.js';
 import { sampleEffects } from './motion/effects.js';
 import { initScene, showModel, setPose, showEffects, resetCamera, render } from './preview/scene.js';
 import { createEnemyPackage, safeName } from './export/unity.js';
@@ -13,13 +13,14 @@ let current = null; // { parts, body, clip, key, start }
 function rebuild(frame) {
   const { parts, body } = buildEnemy(state);
   showModel(parts);
-  const attacking = state.motion === 'attack';
-  if (frame || attacking !== (current?.clip.loop === false)) resetCamera(state.height, attacking);
-  const clip = attacking ? createMoveClip(state.weapon, state.combo.split(',')) : createLoopClip(state.weapon, state.motion);
-  // 技が変わったときは最初から再生する
+  // 待機・歩き・走り以外は、前後の動きや演出が見える構図にする
+  const wide = !['idle', 'walk', 'run'].includes(state.motion);
+  if (frame || wide !== current?.wide) resetCamera(state.height, wide);
+  const clip = createClip(state, state.motion);
+  // 動きや技が変わったときは最初から再生する
   const key = `${state.motion}|${state.weapon}|${state.combo}`;
   const start = current?.key === key ? current.start : performance.now();
-  current = { parts: new Map(parts.map(p => [p.name, p])), body, clip, key, start };
+  current = { parts: new Map(parts.map(p => [p.name, p])), body, clip, key, start, wide };
   const triangles = parts.reduce((sum, p) => sum + p.mesh.triangleCount, 0);
   document.getElementById('stats').textContent = `${triangles} tris / 部品 ${parts.length}`;
   saveSettings();
