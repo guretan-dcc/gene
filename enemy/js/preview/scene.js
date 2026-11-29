@@ -5,6 +5,8 @@ let material = null;
 let effectGroup = null;
 let solids = null;
 const joints = new Map(); // 部品名 → Object3D
+let swordMeshes = [];     // 押し合いで使うプレイヤーの剣
+let onDrag = null;        // 指定されている間は、ドラッグで剣を動かす
 
 export function initScene(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -130,6 +132,49 @@ export function showEffects(effects) {
   for (const effect of effects) effectGroup.add(effectMesh(effect));
 }
 
+// 押し合いの剣: 見える剣と、実際の手の位置(ずれたときに薄く表示する)
+export function createSword(meshData) {
+  const geometry = toGeometry(meshData);
+  const ghost = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.22, depthWrite: false });
+  swordMeshes = [new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, ghost)];
+  for (const mesh of swordMeshes) {
+    mesh.visible = false;
+    scene.add(mesh);
+  }
+}
+
+export function showSword(sword, real, showReal) {
+  const [visible, ghost] = swordMeshes;
+  visible.visible = Boolean(sword);
+  ghost.visible = Boolean(sword) && showReal;
+  if (!sword) return;
+  visible.position.set(...sword.position);
+  visible.quaternion.set(...sword.rotation);
+  ghost.position.set(...real.position);
+  ghost.quaternion.set(...real.rotation);
+}
+
+// handler(delta): 画面上のドラッグを、視点に正対する面の移動量にして渡す。null で解除
+export function setDragHandler(handler) {
+  onDrag = handler;
+}
+
+export function duelCamera(height) {
+  Object.assign(view, { yaw: 1.2, pitch: 0.3, distance: height * 3.2, targetY: height * 0.6, targetZ: height * 0.45 });
+}
+
+// 敵が下がったり踏み込んだりしても、画面から外れないようにする
+export function followDuel(z) {
+  view.targetZ += (z - view.targetZ) * 0.05;
+}
+
+function dragWorld(dx, dy) {
+  const perPixel = 2 * Math.tan(20 * Math.PI / 180) * view.distance / renderer.domElement.clientHeight;
+  const right = [Math.cos(view.yaw), 0, -Math.sin(view.yaw)];
+  const up = [-Math.sin(view.yaw) * Math.sin(view.pitch), Math.cos(view.pitch), -Math.cos(view.yaw) * Math.sin(view.pitch)];
+  return right.map((r, i) => (r * dx - up[i] * dy) * perPixel);
+}
+
 // wide: 魔法や踏み込みが収まるように、前方も見える構図にする
 export function resetCamera(height, wide = false) {
   Object.assign(view, wide
@@ -144,17 +189,23 @@ export function render() {
   renderer.render(scene, camera);
 }
 
-// ドラッグで回転、ホイール・2本指でズーム
+// ドラッグで回転、ホイール・2本指でズーム。
+// 押し合いの間は、左ドラッグ(1本指)が剣、右ドラッグ(2本指)が回転
 function bindControls(canvas) {
   const pointers = new Map();
   const zoom = factor => { view.distance = Math.min(20, Math.max(1.2, view.distance * factor)); };
+  const orbit = (dx, dy) => {
+    view.yaw -= dx * 0.008;
+    view.pitch = Math.min(1.3, Math.max(-0.3, view.pitch + dy * 0.006));
+  };
   const spread = () => {
     const [a, b] = [...pointers.values()];
     return Math.hypot(a.x - b.x, a.y - b.y);
   };
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
   });
   canvas.addEventListener('pointermove', e => {
     const last = pointers.get(e.pointerId);
@@ -162,12 +213,13 @@ function bindControls(canvas) {
     const before = pointers.size === 2 ? spread() : 0;
     const dx = e.clientX - last.x;
     const dy = e.clientY - last.y;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: last.button });
     if (pointers.size === 1) {
-      view.yaw -= dx * 0.008;
-      view.pitch = Math.min(1.3, Math.max(-0.3, view.pitch + dy * 0.006));
+      if (onDrag && last.button === 0) onDrag(dragWorld(dx, dy));
+      else orbit(dx, dy);
     } else if (before > 0) {
       zoom(before / Math.max(1, spread()));
+      if (onDrag) orbit(dx / 2, dy / 2);
     }
   });
   const release = e => pointers.delete(e.pointerId);

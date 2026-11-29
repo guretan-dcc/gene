@@ -192,7 +192,7 @@ function within(point, center, radius) {
   return length > radius ? add(center, scale(offset, radius / length)) : point;
 }
 
-function holdWithBothHands(rotations, body, { from, to, z, pole }, weight) {
+export function holdWithBothHands(rotations, body, { from, to, z, pole }, weight) {
   const upper = rotations.get(`UpperArm${from}`);
   const fore = multiply(upper, rotations.get(`ForeArm${from}`));
   const elbow = rotate(upper, [0, -body.upperArm, 0]);

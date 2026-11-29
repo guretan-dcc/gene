@@ -14,7 +14,12 @@
     <canvas id="canvas"></canvas>
     <div class="absolute top-3 left-3 pointer-events-none bg-slate-900/85 border border-slate-700 rounded-lg px-3 py-2 text-xs">
       <div id="stats" class="font-mono"></div>
-      <div class="text-slate-400 mt-0.5">ドラッグ: 回転 ／ ホイール: ズーム</div>
+      <div id="viewHelp" class="text-slate-400 mt-0.5">ドラッグ: 回転 ／ ホイール: ズーム</div>
+    </div>
+    <div id="duelHud" hidden class="absolute top-20 left-3 w-48 pointer-events-none bg-slate-900/85 border border-slate-700 rounded-lg px-3 py-2 text-xs">
+      <div class="flex justify-between"><span id="duelState" class="font-bold"></span><span class="text-slate-400">崩れ</span></div>
+      <div class="mt-1.5 h-2 rounded bg-slate-700 overflow-hidden"><div id="duelMeter" class="h-full bg-amber-400" style="width:0"></div></div>
+      <div id="duelOffset" class="mt-1.5 text-slate-400"></div>
     </div>
     <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl bg-slate-800 border border-sky-500/50 text-xs shadow-2xl opacity-0 pointer-events-none transition-opacity"></div>
   </main>
@@ -43,6 +48,18 @@
     </div>
 
     <div class="border-t border-slate-800 pt-3 flex flex-col gap-2">
+      <button id="btnDuel" type="button" aria-pressed="false" class="type-button border border-slate-700">押し合いを試す</button>
+      <div id="duelControls" hidden class="flex flex-col gap-2">
+        <label class="flex items-center gap-2"><span class="text-slate-300 w-14">敵の力</span>
+          <input id="strength" type="range" min="0.4" max="3" step="0.1" value="1" class="flex-1">
+          <span id="strengthVal" class="font-mono w-8 text-right">1.0</span>
+        </label>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btnForward" type="button" class="type-button border border-slate-700 select-none touch-none">前へ押す</button>
+          <button id="btnBack" type="button" class="type-button border border-slate-700 select-none touch-none">引く</button>
+          <button id="btnDuelReset" type="button" class="type-button border border-slate-700">仕切り直し</button>
+        </div>
+      </div>
       <div id="motions" class="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-700 rounded-lg p-1"></div>
       <label class="flex items-center justify-between gap-2"><span class="text-slate-300">連続技</span>
         <select id="preset" class="field"></select>

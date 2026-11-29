@@ -2,9 +2,11 @@
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const normalize = a => scale(a, 1 / (Math.hypot(...a) || 1));
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const length = a => Math.hypot(...a);
+export const normalize = a => scale(a, 1 / (length(a) || 1));
+export const fromAxisAngle = (unit, angle) => [...scale(unit, Math.sin(angle / 2)), Math.cos(angle / 2)];
 
 export const multiply = ([ax, ay, az, aw], [bx, by, bz, bw]) => [
   aw * bx + ax * bw + ay * bz - az * by,
@@ -62,14 +64,14 @@ function fromBasis(x, y, z) {
 }
 
 // 肩の位置から target に手が届くように、上腕と前腕の回転を求める(2関節IK)。
-// pole は肘を向けたい方向。届かないときは腕を伸ばし切る
-export function solveArm(shoulder, target, upper, fore, pole) {
+// pole は肘を向けたい方向。届かないときは腕を伸ばし切る。
+// 脚に使うときは direction に -1 を渡す(膝は肘と逆に曲がる)
+export function solveArm(shoulder, target, upper, fore, pole, direction = 1) {
   const toTarget = sub(target, shoulder);
-  const length = Math.hypot(...toTarget);
-  const reach = Math.min(upper + fore - 0.001, Math.max(Math.abs(upper - fore) + 0.02, length));
+  const reach = Math.min(upper + fore - 0.001, Math.max(Math.abs(upper - fore) + 0.02, length(toTarget)));
   const cosElbow = (upper * upper + fore * fore - reach * reach) / (2 * upper * fore);
   const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, cosElbow)));
-  const elbow = axis(0, -bend);
+  const elbow = axis(0, -bend * direction);
 
   // 曲げた腕(ローカル)と、目標方向(ワールド)の基底を対応させる
   const local = normalize(add([0, -upper, 0], rotate(elbow, [0, -fore, 0])));
