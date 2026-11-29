@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>魔法射出エフェクト</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div class="ui-app">
+    <main class="ui-view">
+      <div id="viewport" class="ui-stage"></div>
+      <div class="ui-overlay top-left">ドラッグ: 回転 ／ ホイール: ズーム ／ Space: 撃つ</div>
+    </main>
+    <aside class="ui-panel">
+      <header class="ui-header" data-tool="projectile"></header>
+      <div class="ui-body">
+        <section class="ui-section">
+          <h2>射出</h2>
+          <div class="ui-grid"><button id="btnFire" type="button" class="ui-primary">撃つ</button><button id="btnAuto" type="button" aria-pressed="true">自動連射</button></div>
+        </section>
+        <section class="ui-section">
+          <h2>動き</h2>
+          <div class="ui-row"><span>当てる先</span><div id="targetType" class="ui-grid cols-3" style="width:220px"><button type="button" data-value="floor">床</button><button type="button" data-value="wall">壁</button><button type="button" data-value="air">空中</button></div></div>
+          <div class="ui-row"><span>反射</span><div id="impactMode" class="ui-grid cols-3" style="width:220px"><button type="button" data-value="decel">減速</button><button type="button" data-value="bounce">弾む</button><button type="button" data-value="trigger">余韻</button></div></div>
+          <label class="ui-row"><span>弾速</span><input id="speed" type="range" min="10" max="36" step="1"><output id="speedVal"></output></label>
+          <label class="ui-row"><span>減速の強さ</span><input id="decel" type="range" min="2" max="10" step="0.5"><output id="decelVal"></output></label>
+        </section>
+        <section class="ui-section">
+          <h2>見た目</h2>
+          <div class="ui-row"><span>形</span><div id="style" class="ui-grid cols-3" style="width:220px"><button type="button" data-value="minimal">最小</button><button type="button" data-value="refined">標準</button><button type="button" data-value="layered">二層</button></div></div>
+          <div class="ui-row"><span>色</span><div id="palette" class="ui-grid cols-3" style="width:220px"><button type="button" data-value="white">純白</button><button type="button" data-value="ice">雪白</button><button type="button" data-value="warm">練白</button></div></div>
+          <div class="ui-row"><span>抜き方</span><div id="render" class="ui-grid cols-2" style="width:220px"><button type="button" data-value="dither">ディザ</button><button type="button" data-value="alpha">半透明</button></div></div>
+          <label class="ui-row"><span>先端の大きさ</span><input id="headRadius" type="range" min="0.045" max="0.18" step="0.005"><output id="headRadiusVal"></output></label>
+        </section>
+        <section class="ui-section">
+          <h2>書き出し</h2>
+          <button id="btnExport" type="button" class="ui-primary">Unity書き出し (.unitypackage)</button>
+          <p class="ui-note">取り込んだあと、Unity の Tools &gt; MyWorld &gt; 魔法射出＆減速反射VFX生成 で Prefab を作ります。</p>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <div id="toast" class="ui-toast off" role="status"></div>
+  <script type="module" src="../shared/ui.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

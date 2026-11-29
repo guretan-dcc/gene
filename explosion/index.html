@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>爆発・魔法エフェクト</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div class="ui-app">
+    <main class="ui-view">
+      <div id="viewport" class="ui-stage"></div>
+      <div class="ui-overlay top-left">
+        <strong id="hud-phase"></strong> ／ 半径 <span id="hud-radius"></span> ／ 地面の円 <span id="hud-ground-r"></span> ／ 高さ <span id="hud-height"></span> ／ 命中 <span id="hud-hit"></span>
+      </div>
+      <div class="ui-bar">
+        <button id="btn-replay" type="button">再生</button>
+        <button id="btn-pause" type="button">一時停止</button>
+        <button id="btn-loop" type="button" aria-pressed="true">ループ</button>
+        <select id="speed" aria-label="再生速度"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option></select>
+        <div id="timeline-track"><div id="timeline-segments"></div><div id="timeline-playhead"></div></div>
+        <span class="ui-value"><span id="tl-current"></span> / <span id="tl-total"></span></span>
+      </div>
+    </main>
+    <aside class="ui-panel">
+      <header class="ui-header" data-tool="explosion"></header>
+      <div class="ui-body">
+        <section class="ui-section">
+          <h2>爆発</h2>
+          <div id="explosionEffects" class="ui-grid"></div>
+        </section>
+        <section class="ui-section">
+          <h2>魔法</h2>
+          <div id="magicEffects" class="ui-grid"></div>
+        </section>
+        <section class="ui-section">
+          <h2>範囲</h2>
+          <label class="ui-row"><span>半径</span><input id="radius" type="range" min="1.5" max="8" step="0.1"><output id="radiusVal"></output></label>
+          <label class="ui-row"><span>起爆の高さ</span><input id="height" type="range" min="0" max="4" step="0.05"><output id="heightVal"></output></label>
+          <button id="btn-center" type="button">起爆地点を中央に戻す</button>
+          <p class="ui-note">Shift+地面クリックで、その場所で起爆します。</p>
+        </section>
+        <section class="ui-section">
+          <h2>時間</h2>
+          <div id="tempo" class="ui-grid cols-3"><button type="button" data-value="heavy">重厚</button><button type="button" data-value="botw">標準</button><button type="button" data-value="inspect">ゆっくり</button></div>
+          <label class="ui-row"><span>展開</span><input id="expandDuration" type="range" min="0.08" max="0.8" step="0.02"><output id="expandDurationVal"></output></label>
+          <label class="ui-row"><span>ホールド</span><input id="holdDuration" type="range" min="0.1" max="1.8" step="0.02"><output id="holdDurationVal"></output></label>
+          <label class="ui-row"><span>消散</span><input id="dissolveDuration" type="range" min="0.25" max="2.5" step="0.05"><output id="dissolveDurationVal"></output></label>
+        </section>
+        <details class="ui-section">
+          <summary>見た目</summary>
+          <label class="ui-row"><span>外殻の濃さ</span><input id="centerDither" type="range" min="0.08" max="0.88" step="0.02"><output id="centerDitherVal"></output></label>
+          <label class="ui-row"><span>中心の濃さ</span><input id="coreDither" type="range" min="0.06" max="1" step="0.02"><output id="coreDitherVal"></output></label>
+          <label class="ui-row"><span>床の線の太さ</span><input id="groundLineWidth" type="range" min="0.012" max="0.14" step="0.004"><output id="groundLineWidthVal"></output></label>
+          <div class="ui-row"><span>ディザの粒</span>
+          <div id="dither" class="ui-grid cols-3"><button type="button" data-value="1">1px</button><button type="button" data-value="1.5">1.5px</button><button type="button" data-value="2">2px</button></div>
+          </div>
+          <div class="ui-row"><span>魔法の形</span>
+          <div id="shape" class="ui-grid"><button type="button" data-value="cube">キューブ</button><button type="button" data-value="sphere">スフィア</button></div>
+          </div>
+        </details>
+        <details class="ui-section">
+          <summary>表示</summary>
+          <div id="cameraPreset" class="ui-grid cols-4"><button type="button" data-value="orbit">3人称</button><button type="button" data-value="topdown">真上</button><button type="button" data-value="side">横</button><button type="button" data-value="vr_fpv">1人称</button></div>
+          <div id="environment" class="ui-grid"><button type="button" data-value="island">浮島</button><button type="button" data-value="dark">暗室</button></div>
+          <label class="ui-row"><span>外殻</span><input id="layer-shell" type="checkbox"></label>
+          <label class="ui-row"><span>中心の火球</span><input id="layer-core" type="checkbox"></label>
+          <label class="ui-row"><span>地面の輪</span><input id="layer-ground" type="checkbox"></label>
+          <label class="ui-row"><span>判定の線</span><input id="layer-hitbox" type="checkbox"></label>
+        </details>
+        <section class="ui-section">
+          <h2>書き出し</h2>
+          <button id="btn-export" type="button" class="ui-primary">Unity書き出し (.unitypackage)</button>
+          <p class="ui-note">外殻のシェーダー、UdonSharp、手順と設定値が入ります。</p>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <div id="toast" class="ui-toast off" role="status"></div>
+  <script type="module" src="../shared/ui.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

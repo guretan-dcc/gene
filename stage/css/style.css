@@ -1,31 +1,8 @@
-body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: #0b0f19;
-  color: #e2e8f0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-}
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0f172a;
-}
-::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-}
-input[type="range"] {
-  accent-color: #38bdf8;
-}
+#viewport > canvas { position: absolute; inset: 0; touch-action: none; }
+.top-left { max-width: calc(100% - 20px); }
+.legend { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--c); }
+.views { display: flex; flex-wrap: wrap; gap: 4px; }
+#trapAutoSettings { display: flex; flex-direction: column; gap: 8px; }
+.opacity-45 { opacity: .45; }
+.ui-row > span:first-child { min-width: 100px; }

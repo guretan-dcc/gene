@@ -1,0 +1,38 @@
+// .unitypackage 書き出し: Assets/MyAssets/VFX/Explosion/ にシェーダー・UdonSharp・手順を入れる
+import { stableGuid } from '../../../shared/guid.js';
+import { makeUnityPackage } from '../../../shared/unitypackage.js';
+import { buildUnityShaderExport } from './shader.js';
+import { buildUdonSharpExport } from './udon.js';
+import { buildGuideAndJsonExport } from './guide.js';
+
+const DIR = 'Assets/MyAssets/VFX/Explosion';
+const IMPORTERS = {
+  shader: 'ShaderImporter:\n  externalObjects: {}\n  defaultTextures: []\n  nonModifiableTextures: []\n',
+  cs: 'MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n',
+  md: 'TextScriptImporter:\n  externalObjects: {}\n'
+};
+
+function asset(file, text) {
+  const pathname = `${DIR}/${file}`;
+  const guid = stableGuid(pathname);
+  const importer = IMPORTERS[file.split('.').pop()];
+  const meta = `fileFormatVersion: 2\nguid: ${guid}\n${importer}  userData: \n  assetBundleName: \n  assetBundleVariant: \n`;
+  return { guid, pathname, meta, text };
+}
+
+export const createAssets = () => [
+  asset('BotwReadableExplosionShell.shader', buildUnityShaderExport()),
+  asset('ReadableExplosionVFX.cs', buildUdonSharpExport()),
+  asset('Setup.md', buildGuideAndJsonExport())
+];
+
+export async function downloadPackage() {
+  const name = 'MyWorld_ExplosionVFX.unitypackage';
+  const url = URL.createObjectURL(new Blob([await makeUnityPackage(createAssets())], { type: 'application/gzip' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return name;
+}

@@ -1,6 +1,6 @@
 # gene
 
-myWorld 用のジェネレーター集です。各ページ右上(魔導書はパネル上部)で切り替えます。
+myWorld 用のジェネレーター集です。各ページの切り替えリンクで移動します。
 
 | フォルダ | 内容 |
 | --- | --- |
@@ -8,7 +8,9 @@ myWorld 用のジェネレーター集です。各ページ右上(魔導書は�
 | [`stage/`](stage/README.md) | ボクセルステージジェネレーター |
 | [`grimoire/`](grimoire/README.md) | ローポリ魔導書ジェネレーター |
 | [`enemy/`](enemy/README.md) | 敵(ファンタジー系)ジェネレーター |
-| `shared/` | 共通処理(`.unitypackage`、固定GUID、Unity の YAML) |
+| [`projectile/`](projectile/README.md) | 魔法射出エフェクトジェネレーター |
+| [`explosion/`](explosion/README.md) | 爆発・魔法エフェクトジェネレーター |
+| `shared/` | 共通処理(`.unitypackage`、固定GUID、Unity の YAML)と共通UI(`ui.css`、`ui.js`) |
 | `Editor.md` | Unity エディタースクリプトの資料 |
 
 ## 起動

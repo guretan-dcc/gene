@@ -1,7 +1,10 @@
-body { font-family: 'Inter', system-ui, sans-serif; margin: 0; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.field { background: #020617; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; width: 11rem; color: #e2e8f0; }
-input[type="color"].swatch { width: 100%; height: 26px; background: transparent; border: 0; padding: 0; cursor: pointer; }
-.type-button { border-radius: 6px; padding: 6px 0; color: #94a3b8; font-weight: 600; }
-.type-button.active { background: #0284c7; color: #fff; }
-[hidden] { display: none !important; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#duelHud { top: 66px; left: 10px; width: 200px; pointer-events: none; }
+#duelHud strong { color: var(--ui-text); }
+.meter { height: 6px; margin: 4px 0; overflow: hidden; border-radius: 3px; background: var(--ui-line); }
+#duelMeter { width: 0; height: 100%; background: var(--ui-accent); }
+#duelControls { display: flex; flex-direction: column; gap: 8px; }
+#seed { flex: 1; min-width: 0; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.swatch input { width: 100%; }
+.hold { touch-action: none; }

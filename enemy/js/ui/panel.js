@@ -60,7 +60,6 @@ export function bindPanel(onChange) {
   $('styles').replaceChildren(...Object.entries(STYLES).map(([value, style]) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'type-button';
     button.dataset.style = value;
     button.textContent = style.label;
     return button;
@@ -68,7 +67,6 @@ export function bindPanel(onChange) {
   $('motions').replaceChildren(...Object.entries(MOTIONS).map(([value, motion]) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'type-button';
     button.dataset.motion = value;
     button.textContent = motion.label;
     return button;
@@ -113,7 +111,7 @@ let toastTimer = null;
 export function showToast(message) {
   const toast = $('toast');
   toast.textContent = message;
-  toast.classList.remove('opacity-0');
+  toast.classList.remove('off');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 2400);
+  toastTimer = setTimeout(() => toast.classList.add('off'), 2400);
 }
