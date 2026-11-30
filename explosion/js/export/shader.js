@@ -229,7 +229,8 @@ export function buildFlashShaderExport() {
             fixed4 frag(v2f i) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(i);
                 clip(i.height - _GroundY);
-                clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - GetDitherThreshold(i.pos.xy));
+                // 球と同じ順に点を打つと球の点を上書きするので、逆の順(球が空けている点から)に打つ
+                clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - (1.0 - GetDitherThreshold(i.pos.xy)));
                 return fixed4(UNITY_ACCESS_INSTANCED_PROP(Props, _Color).rgb, 1.0);
             }
             ENDCG

@@ -173,7 +173,8 @@ export const RAY_FRAG = `
 
         void main() {
           if (vWorldPos.y < 0.0) discard;
-          if (uFade < GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0))) discard;
+          // 球と同じ順に点を打つと球の点を上書きするので、逆の順(球が空けている点から)に打つ
+          if (uFade < 1.0 - GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0))) discard;
           gl_FragColor = vec4(uColor, 1.0);
         }
       `;
