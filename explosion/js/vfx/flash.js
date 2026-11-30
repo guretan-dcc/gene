@@ -51,7 +51,7 @@ export function rayMeshData() {
     const dir = randomDirection(rng, -0.7, 0.95);
     const start = 0.2 + rng() * 0.35;
     const end = 1.05 + rng() * rng() * 0.8;
-    addNeedle(data, dir, start, start + (end - start) * 0.35, end, 0.008 + rng() * 0.012);
+    addNeedle(data, dir, start, start + (end - start) * 0.35, end, 0.016 + rng() * 0.02);
   }
   return data;
 }
@@ -64,7 +64,7 @@ export function groundRayMeshData() {
     const dir = randomDirection(rng, 0, 0.04);
     const start = 0.3 + rng() * 0.5;
     const end = 1.1 + rng() * rng() * 0.8;
-    addNeedle(data, dir, start, start + (end - start) * 0.4, end, 0.007 + rng() * 0.011);
+    addNeedle(data, dir, start, start + (end - start) * 0.4, end, 0.014 + rng() * 0.018);
   }
   return data;
 }
@@ -77,21 +77,23 @@ export function sparkMeshData() {
     const dir = randomDirection(rng, -0.6, 1);
     const far = 0.55 + rng() * 0.45;
     const length = 0.05 + rng() * 0.09;
-    addNeedle(data, dir, far - length, far - length * 0.3, far, 0.005 + rng() * 0.006);
+    addNeedle(data, dir, far - length, far - length * 0.3, far, 0.009 + rng() * 0.01);
   }
   return data;
 }
 
-// 筋と火花は同時に出て同時に消える。勢いを保ったまま飛び出してピタッと止まり、
-// 球が消えていくのに合わせてゆっくり薄くなる。reach はメッシュの大きさ(伸びきった状態を 1 とする)
-export function burstMotion(lt, expand, hold, dissolve) {
+// 筋と火花は同時に出て同時に消える。勢いよく飛び出したあとも少しだけ進みながら、
+// 細くなって薄く消える。reach はメッシュの大きさ(伸びきった状態を 1 とする)、width は太さの倍率
+export function burstMotion(lt, expand, hold) {
   const grow = Math.max(0.2, expand * 0.8);
-  const duration = Math.max(grow + 0.5, expand + hold + dissolve * 0.4);
+  const duration = Math.max(grow + 0.35, expand + hold * 0.55);
   const g = clamp01(lt / grow);
-  const fadeStart = grow + 0.15;
+  const thinStart = grow * 0.6;
+  const fadeStart = grow + 0.08;
   return {
     visible: lt >= 0 && lt < duration,
-    reach: 0.4 + 0.6 * g * (1.4 - 0.4 * g),
+    reach: 0.4 + 0.52 * g * (1.4 - 0.4 * g) + 0.18 * clamp01(lt / duration),
+    width: 1 - 0.9 * clamp01((lt - thinStart) / (duration - thinStart)),
     fade: 1 - clamp01((lt - fadeStart) / (duration - fadeStart))
   };
 }

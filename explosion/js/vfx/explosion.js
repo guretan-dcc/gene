@@ -72,12 +72,13 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       geo,
       createRayMaterial(pal.rim),
       (mesh, lt) => {
-        const motion = burstMotion(lt, expandDur, holdDur, dissolveDur);
+        const motion = burstMotion(lt, expandDur, holdDur);
         mesh.visible = motion.visible;
         mesh.position.set(origin.x, height, origin.z);
         mesh.scale.setScalar(R * size * motion.reach);
         mesh.material.uniforms.uDitherScale.value = getDitherScale();
         mesh.material.uniforms.uFade.value = motion.fade;
+        mesh.material.uniforms.uWidth.value = motion.width;
       },
       'core',
       5

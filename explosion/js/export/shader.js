@@ -158,6 +158,7 @@ export function buildFlashShaderExport() {
     Properties {
         _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
         _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
+        _Width ("Ray Width (set by script)", Float) = 1
         _GroundY ("Hide Below This Height (set by script)", Float) = -100000
     }
 
@@ -175,6 +176,7 @@ export function buildFlashShaderExport() {
 
             struct appdata {
                 float4 vertex : POSITION;
+                float3 normal : NORMAL;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -191,6 +193,7 @@ export function buildFlashShaderExport() {
             UNITY_INSTANCING_BUFFER_END(Props)
 
             float _GroundY;
+            float _Width;
 
             float GetDitherThreshold(float2 screenPosition) {
                 float2 pixel = floor(screenPosition);
@@ -207,7 +210,11 @@ export function buildFlashShaderExport() {
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 // 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
-                float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                // normal には筋の向きが入っている。向きに直交する成分だけ縮めて細くする
+                float3 axis = normalize(v.normal);
+                float3 along = axis * dot(v.vertex.xyz, axis);
+                float3 local = along + (v.vertex.xyz - along) * _Width;
+                float3 wp = mul(unity_ObjectToWorld, float4(local, 1.0)).xyz;
                 float3 toCamera = _WorldSpaceCameraPos.xyz - wp;
                 float distanceToCamera = length(toCamera);
                 o.height = wp.y;

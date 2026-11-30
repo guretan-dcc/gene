@@ -89,6 +89,7 @@ export function createRayMaterial(hex) {
     uniforms: {
       uColor: { value: new THREE.Color(hex) },
       uFade: { value: 1.0 },
+      uWidth: { value: 1.0 },
       uDitherScale: { value: getDitherScale() }
     },
     side: THREE.DoubleSide,

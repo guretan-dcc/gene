@@ -42,6 +42,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
     static readonly int PropFlash = Shader.PropertyToID("_Flash");
     static readonly int PropGlow = Shader.PropertyToID("_Glow");
+    static readonly int PropWidth = Shader.PropertyToID("_Width");
     static readonly int PropGroundY = Shader.PropertyToID("_GroundY");
     static readonly int PropFade = Shader.PropertyToID("_Fade");
 
@@ -123,7 +124,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
     }
 
-    // 起爆の閃光: 長い筋と火花はキビキビ飛び出して止まり、ゆっくり消える。中央の光は起爆直後だけ
+    // 起爆の閃光: 長い筋と火花はキビキビ飛び出し、細くなりながら消える。中央の光は起爆直後だけ
     void ApplyFlash() {
         float glow = 1f - Mathf.Clamp01((_elapsed - expandDuration * 0.5f) / Mathf.Max(0.001f, expandDuration * 0.5f + holdDuration * 0.5f));
         if (blastShellRenderer != null) {
@@ -132,23 +133,25 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
 
-        // 筋と火花は同時に出て同時に消える。勢いよく飛び出してピタッと止まり、球の消散に合わせて薄くなる
+        // 筋と火花は同時に出て同時に消える。飛び出したあとも少し進みながら、細くなって薄く消える
         float grow = Mathf.Max(0.2f, expandDuration * 0.8f);
-        float duration = Mathf.Max(grow + 0.5f, expandDuration + holdDuration + dissolveDuration * 0.4f);
+        float duration = Mathf.Max(grow + 0.35f, expandDuration + holdDuration * 0.55f);
         float p = Mathf.Clamp01(_elapsed / duration);
         float g = Mathf.Clamp01(_elapsed / grow);
-        float reach = 0.4f + 0.6f * g * (1.4f - 0.4f * g);
-        float fadeStart = grow + 0.15f;
+        float reach = 0.4f + 0.52f * g * (1.4f - 0.4f * g) + 0.18f * p;
+        float thinStart = grow * 0.6f;
+        float width = 1f - 0.9f * Mathf.Clamp01((_elapsed - thinStart) / (duration - thinStart));
+        float fadeStart = grow + 0.08f;
         float fade = 1f - Mathf.Clamp01((_elapsed - fadeStart) / (duration - fadeStart));
-        ApplyBurst(rayRenderer, p, reach, fade, transform.position);
-        ApplyBurst(sparkRenderer, p, reach * 1.5f, fade, transform.position);
+        ApplyBurst(rayRenderer, p, reach, width, fade, transform.position);
+        ApplyBurst(sparkRenderer, p, reach * 1.5f, width, fade, transform.position);
         if (_groundRadius > 0.01f) {
             Vector3 onGround = new Vector3(transform.position.x, _groundY + 0.06f, transform.position.z);
-            ApplyBurst(groundRayRenderer, p, reach, fade, onGround);
+            ApplyBurst(groundRayRenderer, p, reach, width, fade, onGround);
         }
     }
 
-    void ApplyBurst(MeshRenderer target, float progress, float reach, float fade, Vector3 position) {
+    void ApplyBurst(MeshRenderer target, float progress, float reach, float width, float fade, Vector3 position) {
         if (target == null) return;
         bool visible = progress < 1f;
         target.gameObject.SetActive(visible);
@@ -157,6 +160,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         target.transform.localScale = Vector3.one * (explosionRadius * reach);
         target.GetPropertyBlock(_flashProps);
         _flashProps.SetFloat(PropFade, fade);
+        _flashProps.SetFloat(PropWidth, width);
         _flashProps.SetFloat(PropGroundY, _groundY);
         target.SetPropertyBlock(_flashProps);
     }

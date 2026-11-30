@@ -140,9 +140,12 @@ export const CEL_CLOUD_FRAG = `
 
 // 光の筋用: 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
 export const RAY_VERT = `
+        uniform float uWidth;
         varying vec3 vWorldPos;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
+          // normal には筋の向きが入っている。向きに直交する成分だけ縮めて細くする
+          vec3 along = normal * dot(position, normal);
+          vec4 wp = modelMatrix * vec4(along + (position - along) * uWidth, 1.0);
           vWorldPos = wp.xyz;
           vec3 toCamera = cameraPosition - wp.xyz;
           float distanceToCamera = length(toCamera);
