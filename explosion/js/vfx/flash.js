@@ -84,19 +84,19 @@ export function sparkMeshData() {
 
 // 長い筋(空中と地面): 一気に外へ飛び出し、少し伸び続けながら薄く消える。reach は爆破半径に対する倍率
 export function rayMotion(lt, expand) {
-  const duration = Math.max(0.45, expand * 2);
+  const duration = Math.max(0.18, expand * 0.8);
   const p = clamp01(lt / duration);
-  const u = 1 - clamp01(p / 0.25);
+  const u = 1 - clamp01(p / 0.35);
   return {
     visible: lt >= 0 && lt < duration,
     reach: (1 - 0.55 * u * u * u) * (1 + 0.12 * p),
-    fade: Math.pow(1 - clamp01((p - 0.15) / 0.85), 1.3)
+    fade: Math.pow(1 - clamp01((p - 0.2) / 0.8), 1.3)
   };
 }
 
 // 火花: 落ちずにまっすぐ外へ飛んで、薄く消える
-export function sparkMotion(lt, expand, hold) {
-  const duration = Math.max(0.6, expand + hold);
+export function sparkMotion(lt, expand) {
+  const duration = Math.max(0.28, expand * 1.25);
   const p = clamp01(lt / duration);
   const u = 1 - p;
   return {

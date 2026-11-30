@@ -132,17 +132,17 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
 
-        float rayP = Mathf.Clamp01(_elapsed / Mathf.Max(0.45f, expandDuration * 2f));
-        float u = 1f - Mathf.Clamp01(rayP / 0.25f);
+        float rayP = Mathf.Clamp01(_elapsed / Mathf.Max(0.18f, expandDuration * 0.8f));
+        float u = 1f - Mathf.Clamp01(rayP / 0.35f);
         float rayReach = (1f - 0.55f * u * u * u) * (1f + 0.12f * rayP);
-        float rayFade = Mathf.Pow(1f - Mathf.Clamp01((rayP - 0.15f) / 0.85f), 1.3f);
+        float rayFade = Mathf.Pow(1f - Mathf.Clamp01((rayP - 0.2f) / 0.8f), 1.3f);
         ApplyBurst(rayRenderer, rayP, rayReach, rayFade, transform.position);
         if (_groundRadius > 0.01f) {
             Vector3 onGround = new Vector3(transform.position.x, _groundY + 0.06f, transform.position.z);
             ApplyBurst(groundRayRenderer, rayP, rayReach, rayFade, onGround);
         }
 
-        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.6f, expandDuration + holdDuration));
+        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.28f, expandDuration * 1.25f));
         float v = 1f - p;
         float sparkFade = Mathf.Pow(1f - Mathf.Clamp01((p - 0.2f) / 0.8f), 1.3f);
         ApplyBurst(sparkRenderer, p, 0.35f + 1.25f * (1f - v * v * v), sparkFade, transform.position);

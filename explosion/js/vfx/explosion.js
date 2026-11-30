@@ -64,7 +64,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
   const rays = lt => rayMotion(lt, expandDur);
   const bursts = [
     [geoCache.rays, rays, origin.y],
-    [geoCache.sparks, lt => sparkMotion(lt, expandDur, holdDur), origin.y]
+    [geoCache.sparks, lt => sparkMotion(lt, expandDur), origin.y]
   ];
   if (rGround > 0.04) bursts.push([geoCache.groundRays, rays, 0.06]);
   for (const [geo, motionAt, height] of bursts) {
