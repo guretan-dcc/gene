@@ -23,7 +23,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
   const rGround = getGroundRadius(R, origin.y);
 
   // [Layer: shell] 1) 外殻ブラストドーム（完全不透明＋ネイティブ1px 4x4 Bayerディザで実半径 R を明示）
-  // カメラが球の中に入っても内面が見えるように両面にする
+  // 奥の面も描いて、中身に奥行きを出す
   const shellMaterial = createBotwShellMaterial(pal);
   shellMaterial.side = THREE.DoubleSide;
   addElement(
@@ -34,7 +34,6 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.position.copy(origin);
       mesh.material.uniforms.uCenterDither.value = state.centerDither;
       mesh.material.uniforms.uDitherScale.value = getDitherScale();
-      mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
       // 'core' の表示を切ると中央の光も消す
       mesh.material.uniforms.uGlow.value = state.layers.core
         ? state.centerGlow * glowAmount(lt, expandDur, holdDur)
@@ -91,7 +90,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     addElement(
       t0, t0 + shellTotal,
       geoCache.groundDisc,
-      createGroundRingMaterial(pal.groundFill, pal.rim, 0.0),
+      createGroundRingMaterial(pal.groundFill, pal.groundEdge, 0.0),
       (mesh, lt) => {
         mesh.position.set(origin.x, 0.025, origin.z);
         mesh.rotation.set(-Math.PI / 2, 0, 0);
@@ -115,7 +114,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
         }
       },
       'ground',
-      9 // 球より後に描いて、球の縁と同じ見え方にする
+      2
     );
   }
 

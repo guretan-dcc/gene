@@ -10,7 +10,7 @@ using VRC.SDKBase;
 /// <summary>
 /// 1つの explosionRadius から外殻ドーム・中心の閃光・極細平面地面交差リング sqrt(R^2 - h^2)・
 /// Physics.OverlapSphere 実判定を一括同期する UdonSharp コンポーネント。
-/// 煙・ギザギザ多面体なしのシンプルな 3フェーズ制御。
+/// 煙・ギザギザ多面体なしのシンプルな完全4x4 Bayerディザ 3フェーズ制御。
 /// </summary>
 [UdonBehaviourSyncMode(BehaviourSyncMode.NoVariableSync)]
 public class ReadableExplosionVFX : UdonSharpBehaviour {
@@ -22,7 +22,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
 
     [SerializeField, Range(0f, 1f)] float centerGlow = ${state.centerGlow.toFixed(2)}f;
 
-    [Header("レイヤー参照 ")]
+    [Header("レイヤー参照 (すべて 4x4 Bayer Cutout マテリアル)")]
     [SerializeField] MeshRenderer blastShellRenderer;
     [SerializeField] MeshRenderer rayRenderer;
     [SerializeField] MeshRenderer sparkRenderer;

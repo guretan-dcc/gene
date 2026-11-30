@@ -55,12 +55,11 @@ export function createBotwShellMaterial(pal) {
       uCenterDither: { value: state.centerDither },
       uGlow: { value: 0.0 },
       uDitherScale: { value: getDitherScale() },
-      uLightDir: { value: LIGHT_DIR },
-      uLineWidth: { value: state.groundLineWidth }
+      uLightDir: { value: LIGHT_DIR }
     },
     side: THREE.FrontSide,
-    transparent: true,
-    depthWrite: false
+    transparent: false,
+    depthWrite: true
   });
 }
 
@@ -104,7 +103,8 @@ export function createGroundRingMaterial(fillHex, edgeHex, fillAlpha) {
     vertexShader: GROUND_RING_VERT,
     fragmentShader: GROUND_RING_FRAG,
     uniforms: {
-      uEdgeColor: { value: new THREE.Color(edgeHex) },
+      // 床の線も球の縁と同じく白くしない
+      uEdgeColor: { value: new THREE.Color(fillHex).lerp(new THREE.Color(edgeHex), 0.35) },
       uFillColor: { value: new THREE.Color(fillHex) },
       uFade: { value: 1.0 },
       uFillAlpha: { value: fillAlpha || 0.0 },
@@ -114,7 +114,7 @@ export function createGroundRingMaterial(fillHex, edgeHex, fillAlpha) {
       uLineWidth: { value: state.groundLineWidth }
     },
     side: THREE.DoubleSide,
-    transparent: true,
-    depthWrite: false
+    transparent: false,
+    depthWrite: true
   });
 }

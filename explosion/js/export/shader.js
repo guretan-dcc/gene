@@ -9,20 +9,19 @@ export function buildUnityShaderExport() {
     Properties {
         _RimColor ("Crisp Fresnel Rim Color", Color) = (${cRim.r.toFixed(3)}, ${cRim.g.toFixed(3)}, ${cRim.b.toFixed(3)}, 1)
         _CoreColor ("Shell Body Color", Color) = (${cCore.r.toFixed(3)}, ${cCore.g.toFixed(3)}, ${cCore.b.toFixed(3)}, 1)
-        _CenterDither ("Center Opacity", Range(0.05, 1.0)) = ${state.centerDither.toFixed(2)}
+        _CenterDither ("Center Bayer Dither Density", Range(0.05, 1.0)) = ${state.centerDither.toFixed(2)}
         _Dissolve ("Dissolve Progress (0 = Hold, 1 = Gone)", Range(0, 1)) = 0.0
         _Flash ("Initial Flash Boost", Range(0, 1)) = 0.0
         _Glow ("Center Glow", Range(0, 1)) = 0.0
-        _LineWidth ("Rim & Floor Line Width (m)", Range(0, 0.3)) = ${state.groundLineWidth.toFixed(3)}
+        _IntersectWidth ("Ground/Wall Depth Intersection Line", Range(0, 0.5)) = 0.055
     }
 
     SubShader {
-        // なめらかなグラデーションのための半透明(球1枚だけ)
-        Tags { "RenderType" = "Transparent" "Queue" = "Transparent" "IgnoreProjector" = "True" }
+        // 完全不透明カットアウト (アルファブレンド半透明なし・MagicObjectFade.shader 準拠)
+        Tags { "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" "IgnoreProjector" = "True" }
         LOD 200
         Cull Off
-        ZWrite Off
-        Blend SrcAlpha OneMinusSrcAlpha
+        ZWrite On
 
         Pass {
             Name "FORWARD"
@@ -50,8 +49,6 @@ export function buildUnityShaderExport() {
                 float3 worldPos  : TEXCOORD1;
                 float4 screenPos : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
-                float outside    : TEXCOORD4;
-                float radius     : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -65,13 +62,16 @@ export function buildUnityShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float,  _Glow)
             UNITY_INSTANCING_BUFFER_END(Props)
 
-            float _LineWidth;
+            float _IntersectWidth;
 
-            // 球の縁と床との交わりで共通の線。fromEdge は縁からの距離(m)
-            float EdgeLine(float fromEdge, float width) {
-                float core = 1.0 - smoothstep(width, width * 2.0, fromEdge);
-                float soft = 0.3 * (1.0 - smoothstep(width, width * 6.0, fromEdge));
-                return max(core, soft);
+            // myWorld MagicObjectFade.shader と完全同一の 4x4 Bayer 閾値関数
+            float GetDitherThreshold(float2 screenPosition) {
+                float2 pixel = floor(screenPosition);
+                float2 low = fmod(pixel, 2.0);
+                float2 high = floor(fmod(pixel, 4.0) / 2.0);
+                float lowValue = 2.0 * low.x + 3.0 * low.y - 4.0 * low.x * low.y;
+                float highValue = 2.0 * high.x + 3.0 * high.y - 4.0 * high.x * high.y;
+                return (lowValue * 4.0 + highValue + 0.5) / 16.0;
             }
 
             v2f vert(appdata v) {
@@ -83,10 +83,6 @@ export function buildUnityShaderExport() {
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.worldNrm = UnityObjectToWorldNormal(v.normal);
                 o.screenPos = ComputeScreenPos(o.pos);
-                // カメラが球の外なら 1(外にいるときは奥の面を描かない)
-                float radius = 0.5 * length(unity_ObjectToWorld._m00_m10_m20);
-                o.radius = radius;
-                o.outside = step(radius, distance(_WorldSpaceCameraPos.xyz, unity_ObjectToWorld._m03_m13_m23));
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -104,10 +100,12 @@ export function buildUnityShaderExport() {
                 fixed3 rimCol      = UNITY_ACCESS_INSTANCED_PROP(Props, _RimColor).rgb;
                 fixed3 coreCol     = UNITY_ACCESS_INSTANCED_PROP(Props, _CoreColor).rgb;
 
-                // 球の内側から見たときだけ、内面を薄く描く
+                rimCol = lerp(coreCol, rimCol, 0.35);   // 縁は白くせず赤寄りにする
+
+                // 奥の面は濃い色で、手前と点がずれるように抜く
                 if (facing < 0) {
-                    clip(0.5 - i.outside);
-                    fixed4 back = fixed4(coreCol * 0.75, 0.4 * remain);
+                    clip(0.6 * remain - GetDitherThreshold(i.pos.xy + float2(2.0, 2.0)));
+                    fixed4 back = fixed4(coreCol * 0.65, 1.0);
                     UNITY_APPLY_FOG(i.fogCoord, back);
                     return back;
                 }
@@ -117,35 +115,35 @@ export function buildUnityShaderExport() {
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
 
                 float ndv = saturate(dot(N, V));
-                // 見た目の輪郭からの距離(m)で縁を描く
-                float fromEdge = i.radius * (1.0 - sqrt(max(0.0, 1.0 - ndv * ndv)));
-                float rim = EdgeLine(fromEdge, _LineWidth);
-                float rimGlow = smoothstep(0.02, 0.85, 1.0 - ndv);   // 中央から縁へのグラデーション
+                float rimSharp = smoothstep(0.60, 0.78, 1.0 - ndv);
+                float rimGlow  = pow(1.0 - ndv, 2.4);
 
-                // 地面・壁と交わる部分にも同じ線を描く(カメラの深度テクスチャが必要)
-                if (_LineWidth > 0.001) {
+                // 地面・壁との深度交差極細ライン
+                float intersectGlow = 0.0;
+                if (_IntersectWidth > 0.001) {
                     float rawDepth = SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos));
                     float sceneDepth = LinearEyeDepth(rawDepth);
                     float fragDepth = i.screenPos.w;
-                    rim = max(rim, EdgeLine(abs(sceneDepth - fragDepth), _LineWidth));
+                    intersectGlow = 1.0 - saturate(abs(sceneDepth - fragDepth) / _IntersectWidth);
                 }
 
-                // 中央は透けて、縁に向かってなめらかに濃くなる
-                float density = lerp(centerDither, 0.72, rimGlow);
-                float alpha = max(density * remain, rim * pow(remain, 0.72));
-                float glow = smoothstep(0.55, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
-                alpha = saturate(max(alpha, glow * 0.9 * remain));
+                // アルファ半透明を使わず、4x4 Bayer ディザ密度のみで抜く
+                float rimWeight = saturate(rimSharp * 0.94 + rimGlow * 0.24 + intersectGlow * 0.52);
+                float holdDensity = lerp(centerDither, 0.98, rimWeight);
+                float mask = saturate(holdDensity * lerp(remain, pow(remain, 0.72), rimSharp));
+                float glow = smoothstep(0.72, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
+                mask = max(mask, glow * 0.9);
+                clip(mask - GetDitherThreshold(i.pos.xy));
 
                 float ndl = dot(N, L) * 0.5 + 0.5;
-                fixed3 warmBody = lerp(coreCol * 0.92, coreCol * 1.12, smoothstep(0.2, 0.8, ndl));
-                warmBody = lerp(coreCol * 0.75, warmBody, rimGlow);
-                fixed3 col = lerp(warmBody, rimCol, max(rim, rimGlow * rimGlow * 0.3));
+                fixed3 warmBody = lerp(coreCol * 0.92, coreCol * 1.12, smoothstep(0.35, 0.65, ndl));
+                fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.92 + rimGlow * 0.32 + intersectGlow * 0.45));
                 col = lerp(col, fixed3(1.0, 0.99, 0.94), saturate(flash * 0.65));
 
                 col = lerp(col, fixed3(1.0, 0.96, 0.97), glow);
 
                 UNITY_APPLY_FOG(i.fogCoord, col);
-                return fixed4(col, alpha);
+                return fixed4(col, 1.0);
             }
             ENDCG
         }
