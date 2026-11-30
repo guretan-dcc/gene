@@ -1,4 +1,4 @@
-// 起爆の閃光: 空中と地面の長い光の筋、飛び散る火花、外殻の中央の淡い光。
+// 起爆の閃光: 全方向と水平の長い光の筋、飛び散る火花、外殻の中央の淡い光。
 // 動きは Unity の書き出し(export/udon.js)と同じ式なので、変えるときは両方直す。
 import { createRng, clamp01 } from '../math.js';
 
@@ -56,7 +56,7 @@ export function rayMeshData() {
   return data;
 }
 
-// 地面に沿って走る筋。地面の高さに置いて使う
+// 爆心から横(水平)に走る筋。地面近くの起爆では地面に沿って見える
 export function groundRayMeshData() {
   const data = emptyMesh();
   const rng = createRng(SEEDS.ground);

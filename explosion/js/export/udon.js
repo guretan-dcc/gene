@@ -145,10 +145,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         float fade = 1f - Mathf.Clamp01((_elapsed - fadeStart) / (duration - fadeStart));
         ApplyBurst(rayRenderer, p, reach, width, fade, transform.position);
         ApplyBurst(sparkRenderer, p, reach * 1.5f, width, fade, transform.position);
-        if (_groundRadius > 0.01f) {
-            Vector3 onGround = new Vector3(transform.position.x, _groundY + 0.06f, transform.position.z);
-            ApplyBurst(groundRayRenderer, p, reach, width, fade, onGround);
-        }
+        ApplyBurst(groundRayRenderer, p, reach, width, fade, transform.position);
     }
 
     void ApplyBurst(MeshRenderer target, float progress, float reach, float width, float fade, Vector3 position) {

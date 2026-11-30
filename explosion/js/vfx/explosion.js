@@ -60,13 +60,13 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     8
   );
 
-  // [Layer: core] 2) 起爆の閃光: 空中と地面の長い筋と、飛び散る火花(flash.js)
+  // [Layer: core] 2) 起爆の閃光: 長い筋・横向きの筋・火花。中心はどれも爆心(flash.js)
   const bursts = [
-    [geoCache.rays, 1, origin.y],
-    [geoCache.sparks, SPARK_SCALE, origin.y]
+    [geoCache.rays, 1],
+    [geoCache.groundRays, 1],
+    [geoCache.sparks, SPARK_SCALE]
   ];
-  if (rGround > 0.04) bursts.push([geoCache.groundRays, 1, 0.06]);
-  for (const [geo, size, height] of bursts) {
+  for (const [geo, size] of bursts) {
     addElement(
       t0, t0 + shellTotal,
       geo,
@@ -74,7 +74,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       (mesh, lt) => {
         const motion = burstMotion(lt, expandDur, holdDur);
         mesh.visible = motion.visible;
-        mesh.position.set(origin.x, height, origin.z);
+        mesh.position.copy(origin);
         mesh.scale.setScalar(R * size * motion.reach);
         mesh.material.uniforms.uDitherScale.value = getDitherScale();
         mesh.material.uniforms.uFade.value = motion.fade;
