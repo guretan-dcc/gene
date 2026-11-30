@@ -75,8 +75,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
         mesh.visible = motion.visible;
         mesh.position.copy(origin);
         mesh.scale.setScalar(R * size * motion.reach);
-        mesh.material.uniforms.uDitherScale.value = getDitherScale();
-        mesh.material.uniforms.uFade.value = motion.fade;
+        mesh.material.uniforms.uShrink.value = motion.shrink;
         mesh.material.uniforms.uWidth.value = motion.width;
       },
       'core',

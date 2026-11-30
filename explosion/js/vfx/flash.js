@@ -5,6 +5,8 @@ import { createRng, clamp01 } from '../math.js';
 const RAYS = 10;
 const GROUND_RAYS = 5;
 const SPARKS = 16;
+// 頂点色の R に「外側の先端の位置 ÷ TIP_SCALE」を入れる(色は 0〜1 しか持てないため)
+export const TIP_SCALE = 2;
 // 決まった乱数にして、プレビューと書き出しで同じ形にする
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const SEEDS = { rays: 41, ground: 7, sparks: 93 };
@@ -28,7 +30,7 @@ function addNeedle(data, dir, start, mid, end, width) {
         data.indices.push(data.positions.length / 3);
         data.positions.push(...point);
         data.normals.push(...dir);
-        data.colors.push(1, 1, 1);
+        data.colors.push(end / TIP_SCALE, 0, 0);
       }
     }
   }
@@ -85,18 +87,19 @@ export function sparkMeshData() {
 }
 
 // 筋と火花は同時に出て同時に消える。勢いよく飛び出したあとも少しだけ進みながら、
-// 細くなって薄く消える。reach はメッシュの大きさ(伸びきった状態を 1 とする)、width は太さの倍率
+// 細くなり、根元から外へ短くなって消える(ディザで薄くすると細い筋が点々に崩れるため)。
+// reach はメッシュの大きさ(伸びきった状態を 1 とする)、width は太さの倍率、shrink は縮み具合(0〜1)
 export function burstMotion(lt, expand, hold) {
   const grow = Math.max(0.2, expand * 0.8);
   const duration = Math.max(grow + 0.35, expand + hold * 0.55);
   const g = clamp01(lt / grow);
   const thinStart = grow * 0.6;
-  const fadeStart = grow + 0.08;
+  const shrinkStart = grow + 0.08;
   return {
     visible: lt >= 0 && lt < duration,
     reach: 0.4 + 0.52 * g * (1.4 - 0.4 * g) + 0.18 * clamp01(lt / duration),
-    width: 1 - 0.9 * clamp01((lt - thinStart) / (duration - thinStart)),
-    fade: 1 - clamp01((lt - fadeStart) / (duration - fadeStart))
+    width: 1 - 0.65 * clamp01((lt - thinStart) / (duration - thinStart)),
+    shrink: clamp01((lt - shrinkStart) / (duration - shrinkStart))
   };
 }
 
