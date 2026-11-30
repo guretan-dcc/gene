@@ -82,16 +82,16 @@ export function sparkMeshData() {
   return data;
 }
 
-// 筋と火花は同時に出て同時に消える。一瞬で飛び出して止まり、すぐ消える。
+// 筋と火花は同時に出て同時に消える。勢いよく飛び出して止まり、ゆっくり消える。
 // reach はメッシュの大きさ(伸びきった状態を 1 とする)
 export function burstMotion(lt, expand) {
-  const duration = Math.max(0.14, expand * 0.65);
+  const duration = Math.max(0.6, expand * 2.3);
   const p = clamp01(lt / duration);
-  const u = 1 - clamp01(p / 0.25);
+  const u = 1 - clamp01(p / 0.22);
   return {
     visible: lt >= 0 && lt < duration,
     reach: 1 - 0.4 * u * u,
-    fade: 1 - clamp01((p - 0.5) / 0.5)
+    fade: 1 - clamp01((p - 0.35) / 0.65)
   };
 }
 

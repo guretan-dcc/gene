@@ -123,7 +123,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
     }
 
-    // 起爆の閃光: 長い筋と火花は一瞬で外へ飛び出して消える。中央の光は起爆直後だけ
+    // 起爆の閃光: 長い筋と火花は勢いよく外へ飛び出して、ゆっくり消える。中央の光は起爆直後だけ
     void ApplyFlash() {
         float glow = 1f - Mathf.Clamp01((_elapsed - expandDuration * 0.5f) / Mathf.Max(0.001f, expandDuration * 0.5f + holdDuration * 0.5f));
         if (blastShellRenderer != null) {
@@ -132,11 +132,11 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
 
-        // 筋と火花は同時に出て同時に消える。一瞬で飛び出して止まり、すぐ消える
-        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.14f, expandDuration * 0.65f));
-        float u = 1f - Mathf.Clamp01(p / 0.25f);
+        // 筋と火花は同時に出て同時に消える。勢いよく飛び出して止まり、ゆっくり消える
+        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.6f, expandDuration * 2.3f));
+        float u = 1f - Mathf.Clamp01(p / 0.22f);
         float reach = 1f - 0.4f * u * u;
-        float fade = 1f - Mathf.Clamp01((p - 0.5f) / 0.5f);
+        float fade = 1f - Mathf.Clamp01((p - 0.35f) / 0.65f);
         ApplyBurst(rayRenderer, p, reach, fade, transform.position);
         ApplyBurst(sparkRenderer, p, reach * 1.5f, fade, transform.position);
         if (_groundRadius > 0.01f) {
