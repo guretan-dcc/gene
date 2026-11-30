@@ -3,7 +3,7 @@ import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
 import { buildUnityShaderExport, buildFlashShaderExport } from './shader.js';
 import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
-import { flashMeshData } from '../vfx/flash.js';
+import { rayMeshData, sparkMeshData } from '../vfx/flash.js';
 import { buildUdonSharpExport } from './udon.js';
 import { buildGuideAndJsonExport } from './guide.js';
 
@@ -24,15 +24,14 @@ function asset(file, text) {
 }
 
 // createMeshAsset が読む形(BufferGeometry と同じ読み出し方)にする
-function flashMesh() {
-  const data = flashMeshData();
+function meshAsset(name, data) {
   const attribute = array => ({
     count: array.length / 3,
     getX: i => array[i * 3],
     getY: i => array[i * 3 + 1],
     getZ: i => array[i * 3 + 2]
   });
-  return createMeshAsset('ExplosionFlash', [{
+  return createMeshAsset(name, [{
     attributes: { position: attribute(data.positions), normal: attribute(data.normals), color: attribute(data.colors) },
     index: { count: data.indices.length, getX: i => data.indices[i] },
     dispose() {}
@@ -42,7 +41,8 @@ function flashMesh() {
 export const createAssets = () => [
   asset('BotwReadableExplosionShell.shader', buildUnityShaderExport()),
   asset('ExplosionFlash.shader', buildFlashShaderExport()),
-  asset('ExplosionFlash.asset', flashMesh()),
+  asset('ExplosionRays.asset', meshAsset('ExplosionRays', rayMeshData())),
+  asset('ExplosionSparks.asset', meshAsset('ExplosionSparks', sparkMeshData())),
   asset('ReadableExplosionVFX.cs', buildUdonSharpExport()),
   asset('Setup.md', buildGuideAndJsonExport())
 ];

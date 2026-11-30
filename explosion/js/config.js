@@ -121,7 +121,7 @@ export const state = {
   radius: 4.0,
   height: 0.6,
   centerDither: 0.36,
-  centerGlow: 0.9,
+  centerGlow: 0.45,
   groundLineWidth: 0.035,
   detonationXZ: new THREE.Vector2(0, 0),
   // 4x4 Bayer ディザのドット粒度 (1.0 = myWorld MagicObjectFade.shader 同一のネイティブ1px)

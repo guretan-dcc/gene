@@ -2,7 +2,8 @@
 import { state, getGroundRadius } from '../config.js';
 import { createRng, evalExpandScaleFactor, evalBounceY } from '../math.js';
 import { geoCache } from '../scene/stage.js';
-import { flashMotion, glowAmount } from './flash.js';
+import { RAY_VERT } from '../shaders.js';
+import { rayMotion, sparkMotion, glowAmount } from './flash.js';
 import {
   getDitherScale,
   addElement,
@@ -35,7 +36,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.material.uniforms.uDitherScale.value = getDitherScale();
       // 'core' の表示を切ると中央の光も消す
       mesh.material.uniforms.uGlow.value = state.layers.core
-        ? state.centerGlow * glowAmount(lt, expandDur, holdDur, dissolveDur)
+        ? state.centerGlow * glowAmount(lt, expandDur, holdDur)
         : 0;
       if (lt < expandDur) {
         const p = lt / Math.max(0.001, expandDur);
@@ -59,17 +60,22 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     8
   );
 
-  // [Layer: core] 2) 中心から走る閃光の筋(flash.js)
-  const flash = flashMotion(0, expandDur);
-  if (flash.visible) {
+  // [Layer: core] 2) 起爆の閃光: 長い光の筋と、飛び散る火花(flash.js)
+  const bursts = [
+    [geoCache.rays, lt => rayMotion(lt, expandDur), true],
+    [geoCache.sparks, lt => sparkMotion(lt, expandDur, holdDur), false]
+  ];
+  for (const [geo, motionAt, inFront] of bursts) {
+    const material = createCelCloudMaterial(pal.rim, pal.rim, '#000000', 0);
+    if (inFront) material.vertexShader = RAY_VERT;
     addElement(
       t0, t0 + shellTotal,
-      geoCache.flash,
-      createCelCloudMaterial('#ffffff', '#ffffff', '#000000', 0),
+      geo,
+      material,
       (mesh, lt) => {
-        const motion = flashMotion(lt, expandDur);
+        const motion = motionAt(lt);
         mesh.visible = motion.visible;
-        mesh.position.copy(origin);
+        mesh.position.set(origin.x, origin.y - R * (motion.drop || 0), origin.z);
         mesh.scale.setScalar(R * motion.reach);
         mesh.material.uniforms.uDitherScale.value = getDitherScale();
         mesh.material.uniforms.uFade.value = motion.fade;

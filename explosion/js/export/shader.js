@@ -153,10 +153,12 @@ export function buildUnityShaderExport() {
 
 // 中心の閃光のシェーダー
 export function buildFlashShaderExport() {
+  const c = new THREE.Color(getPalette().rim);
   return `Shader "MyWorld/ExplosionCenterFlash" {
     Properties {
-        _Color ("Flash Color", Color) = (1, 1, 1, 1)
+        _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
         _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
+        _InFront ("Draw In Front Of Shell (Rays = 1, Sparks = 0)", Range(0, 1)) = 1.0
     }
 
     SubShader {
@@ -187,6 +189,8 @@ export function buildFlashShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
+            float _InFront;
+
             float GetDitherThreshold(float2 screenPosition) {
                 float2 pixel = floor(screenPosition);
                 float2 low = fmod(pixel, 2.0);
@@ -201,7 +205,13 @@ export function buildFlashShaderExport() {
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.pos = UnityObjectToClipPos(v.vertex);
+                // 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
+                float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                float3 toCamera = _WorldSpaceCameraPos.xyz - wp;
+                float distanceToCamera = length(toCamera);
+                float radius = length(unity_ObjectToWorld._m00_m10_m20);
+                wp += toCamera / distanceToCamera * (min(radius, distanceToCamera * 0.9) * _InFront);
+                o.pos = UnityWorldToClipPos(wp);
                 return o;
             }
 

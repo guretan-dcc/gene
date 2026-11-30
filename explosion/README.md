@@ -11,11 +11,11 @@
 
 ## 中心の表現
 
-動く球は置かず、起爆の瞬間に中心から光の筋を走らせ、外殻の中央を光らせます(`js/vfx/flash.js`)。外殻は奥の面も描いて奥行きを出します。書き出す UdonSharp とシェーダーにも同じ内容が入っています。
+動く球は置かず、起爆の瞬間に長い光の筋を走らせ、火花を飛ばして落とします(`js/vfx/flash.js`)。中心は空け、中央の光は起爆直後だけ淡く出ます。参考: [BotW のリモコンバクダン再現の解説](https://danielilett.com/2022-03-05-tut5-23-botw-bomb/)。外殻は奥の面も描いて奥行きを出します。書き出す UdonSharp とシェーダーにも同じ内容が入っています。
 
 ## Unityへの書き出し
 
-- `Assets/MyAssets/VFX/Explosion/` に、外殻と閃光のシェーダー・閃光のメッシュ・`ReadableExplosionVFX.cs`・手順(`Setup.md`)が入ります。
+- `Assets/MyAssets/VFX/Explosion/` に、外殻と閃光のシェーダー・閃光のメッシュ2つ・`ReadableExplosionVFX.cs`・手順(`Setup.md`)が入ります。
 - Prefab・マテリアル・地面の輪のシェーダーは含みません。
 
 ## 構成
