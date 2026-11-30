@@ -1,6 +1,6 @@
-// 背景(浮島 / 暗室)と距離の目印
+// 背景(浮島 / 暗室)
 import { state } from '../config.js';
-import { scene, sunLight, hemiLight, geoCache, makeFlatGeo, createLabelTexture, createCircleGeo } from './stage.js';
+import { scene, sunLight, hemiLight, geoCache, makeFlatGeo } from './stage.js';
 
 export let islandEnvGroup, darkEnvGroup, groundRayPlane;
 
@@ -84,27 +84,6 @@ export function buildEnvironments() {
   darkEnvGroup.add(darkFloor);
   darkEnvGroup.visible = false;
   scene.add(darkEnvGroup);
-
-  // 距離同心円ガイド (2m / 4m / 6m / 8m)
-  const guideGroup = new THREE.Group();
-  for (let r = 2; r <= 8; r += 2) {
-    const line = new THREE.LineLoop(
-      createCircleGeo(r, 72),
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 })
-    );
-    line.position.y = 0.01;
-    guideGroup.add(line);
-
-    const tex = createLabelTexture(`${r}m`, 'rgba(15, 23, 42, 0.7)', '#f8fafc', 'rgba(148, 163, 184, 0.45)');
-    const lbl = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.84, 0.32),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
-    );
-    lbl.rotation.x = -Math.PI / 2;
-    lbl.position.set(0, 0.015, r);
-    guideGroup.add(lbl);
-  }
-  scene.add(guideGroup);
 }
 
 export function applyEnvironment(preset) {
