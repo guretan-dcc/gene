@@ -58,8 +58,8 @@ export function createBotwShellMaterial(pal) {
       uLightDir: { value: LIGHT_DIR }
     },
     side: THREE.FrontSide,
-    transparent: false,
-    depthWrite: true
+    transparent: true,
+    depthWrite: false
   });
 }
 
@@ -108,13 +108,12 @@ export function createGroundRingMaterial(fillHex, edgeHex, fillAlpha) {
       uFade: { value: 1.0 },
       uFillAlpha: { value: fillAlpha || 0.0 },
       uSweep: { value: 1.0 },
-      uTime: { value: 0.0 },
       uDitherScale: { value: getDitherScale() },
       uRadius: { value: state.radius },
       uLineWidth: { value: state.groundLineWidth }
     },
     side: THREE.DoubleSide,
-    transparent: false,
-    depthWrite: true
+    transparent: true,
+    depthWrite: false
   });
 }

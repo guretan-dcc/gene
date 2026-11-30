@@ -17,7 +17,10 @@ const BAYER_GLSL = `
 export const BOTW_SHELL_VERT = `
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying float vOutside;
         void main() {
+          // カメラが球の外なら 1(外にいるときは奥の面を描かない)
+          vOutside = step(length(modelMatrix[0].xyz), distance(cameraPosition, modelMatrix[3].xyz));
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -30,28 +33,23 @@ export const BOTW_SHELL_FRAG = `
         uniform vec3 uCoreColor;
         uniform float uDissolve;      // 0.0 = EXPAND/HOLD, 0.0 -> 1.0 = DISSOLVE消散
         uniform float uFlash;         // 起爆直後の白フラッシュ強度
-        uniform float uCenterDither;  // 外殻中央面のディザ密度 (0.08〜0.88)
-        uniform float uDitherScale;
+        uniform float uCenterDither;  // 外殻の中央の濃さ (0.08〜0.88)
         uniform float uGlow;          // 中央の光の強さ
         uniform vec3 uLightDir;
 
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
-
-        ${BAYER_GLSL}
+        varying float vOutside;
 
         void main() {
           if (vWorldPos.y < -0.005) discard;
           float remain = clamp(1.0 - uDissolve, 0.0, 1.0);
           if (remain <= 0.002) discard;
 
-          float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
-
-          // 奥の面は濃い色で、手前と点がずれるように抜く
+          // 球の内側から見たときだけ、内面を薄く描く
           if (!gl_FrontFacing) {
-            float backThr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0) + vec2(2.0, 2.0));
-            if (0.6 * remain < backThr) discard;
-            gl_FragColor = vec4(uCoreColor * 0.65, 1.0);
+            if (vOutside > 0.5) discard;
+            gl_FragColor = vec4(uCoreColor * 0.75, 0.4 * remain);
             return;
           }
 
@@ -60,25 +58,25 @@ export const BOTW_SHELL_FRAG = `
           vec3 L = normalize(uLightDir);
 
           float ndv = clamp(dot(N, V), 0.0, 1.0);
-          float rimSharp = smoothstep(0.56, 0.78, 1.0 - ndv);
-          float rimGlow  = pow(1.0 - ndv, 2.1);
+          float rimSharp = smoothstep(0.62, 0.92, 1.0 - ndv);   // 外周の明るい縁
+          float rimGlow  = smoothstep(0.02, 0.85, 1.0 - ndv);   // 中央から縁へのグラデーション
 
-          // 中央面は uCenterDither の密度でドット抜きして内側を透かし、外周リムはくっきり維持
-          float holdDensity = mix(uCenterDither, 0.99, clamp(rimSharp * 0.95 + rimGlow * 0.28, 0.0, 1.0));
-          float mask = clamp(holdDensity * mix(remain, pow(remain, 0.72), rimSharp), 0.0, 1.0);
+          // 中央は透けて、縁に向かってなめらかに濃くなる
+          float density = mix(uCenterDither, 0.97, clamp(rimSharp * 0.6 + rimGlow * 0.55, 0.0, 1.0));
+          float alpha = density * mix(remain, pow(remain, 0.72), rimSharp);
 
-          float glow = smoothstep(0.72, 1.0, ndv) * uGlow;
-          mask = max(mask, glow * 0.9);
-          if (mask - thr < 0.0) discard;
+          float glow = smoothstep(0.55, 1.0, ndv) * uGlow;
+          alpha = clamp(max(alpha, glow * 0.9 * remain), 0.0, 1.0);
 
           float ndl = dot(N, L) * 0.5 + 0.5;
-          vec3 body = mix(uCoreColor * 0.88, uCoreColor * 1.12, smoothstep(0.32, 0.62, ndl));
-          vec3 col = mix(body, uRimColor, clamp(rimSharp * 0.94 + rimGlow * 0.34, 0.0, 1.0));
+          vec3 body = mix(uCoreColor * 0.88, uCoreColor * 1.12, smoothstep(0.2, 0.8, ndl));
+          body = mix(uCoreColor * 0.75, body, rimGlow);
+          vec3 col = mix(body, uRimColor, clamp(rimSharp * 0.65 + rimGlow * rimGlow * 0.55, 0.0, 1.0));
           col = mix(col, vec3(1.0, 0.99, 0.94), clamp(uFlash * 0.65, 0.0, 0.7));
 
           col = mix(col, vec3(1.0, 0.96, 0.97), glow);
 
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, alpha);
         }
       `;
 
@@ -185,46 +183,36 @@ export const GROUND_RING_FRAG = `
         uniform float uFade;
         uniform float uFillAlpha;
         uniform float uSweep;
-        uniform float uTime;
-        uniform float uDitherScale;
         uniform float uRadius;
         uniform float uLineWidth;
 
         varying vec2 vUv;
 
-        ${BAYER_GLSL}
-
         void main() {
           float dist = length(vUv);
           if (dist > 1.0 || uFade <= 0.002) discard;
 
-          // 半径に依存しない実寸メートル幅で極細ラインを描画
+          // 半径に依存しない実寸メートル幅で縁を描画
           float rad = max(uRadius, 0.12);
           float distM = dist * rad;
           float fromOuter = rad - distM;
           float lw = max(uLineWidth, 0.008);
 
-          // 外周の極細実線リング（実半径 r_ground を正確にマーキング）
-          float outerLine = step(abs(fromOuter - lw * 0.5), lw * 0.5);
-          // 内側の繊細な極細破線（主線の約半分の細さ）
-          float ang = atan(vUv.y, vUv.x);
-          float dash = step(0.28, sin(ang * 28.0 + uTime * 0.55));
-          float innerOffset = max(lw * 2.8, 0.12);
-          float innerDashed = step(abs(fromOuter - innerOffset), lw * 0.28) * dash * 0.72;
+          // 外周の縁(実半径 r_ground を示す。内側はぼかして点線に見えないようにする)
+          float outerLine = 1.0 - smoothstep(lw, lw * 4.0, fromOuter);
+          // 外周から内側へなめらかに薄れる光
+          float gradient = 0.7 * pow(smoothstep(0.3, 1.0, dist), 1.8);
 
-          // 予兆チャージ時のスウィープ円（ディザ密度として扱う）
+          // 予兆チャージ時のスウィープ円
           float sweepFill = step(dist, uSweep) * uFillAlpha * (0.35 + 0.65 * dist);
-          float sweepFront = step(abs(distM - uSweep * rad), lw * 0.55) * step(0.03, uSweep) * step(uSweep, 0.97) * 0.95;
+          float sweepFront = (1.0 - smoothstep(lw * 0.5, lw * 2.0, abs(distM - uSweep * rad)))
+            * step(0.03, uSweep) * step(uSweep, 0.97) * 0.95;
 
-          float density = clamp((outerLine + innerDashed + sweepFill + sweepFront) * uFade, 0.0, 1.0);
-          if (density <= 0.004) discard;
+          float line = max(outerLine, sweepFront);
+          float alpha = clamp(max(line, gradient + sweepFill) * uFade, 0.0, 1.0);
+          if (alpha <= 0.004) discard;
 
-          if (density < 0.995) {
-            float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
-            if (density - thr < 0.0) discard;
-          }
-
-          vec3 col = mix(uFillColor, uEdgeColor, clamp(outerLine + innerDashed + sweepFront, 0.0, 1.0));
-          gl_FragColor = vec4(col, 1.0);
+          vec3 col = mix(uFillColor, uEdgeColor, clamp(max(line, pow(dist, 4.0) * 0.8), 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
         }
       `;

@@ -18,7 +18,6 @@ export function buildTelegraphPhase(origin, R, preDur, pal) {
         mesh.scale.set(rG, rG, 1);
         mesh.material.uniforms.uRadius.value = rG;
         mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
-        mesh.material.uniforms.uTime.value = lt * 2.2;
         mesh.material.uniforms.uSweep.value = easeOutCubic(p);
         mesh.material.uniforms.uFade.value = 0.55 + 0.45 * Math.sin(lt * 18.0) * 0.5 + p * 0.25;
       },

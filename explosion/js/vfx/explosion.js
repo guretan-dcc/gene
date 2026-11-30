@@ -23,7 +23,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
   const rGround = getGroundRadius(R, origin.y);
 
   // [Layer: shell] 1) 外殻ブラストドーム（完全不透明＋ネイティブ1px 4x4 Bayerディザで実半径 R を明示）
-  // 奥の面も描いて、中身に奥行きを出す
+  // カメラが球の中に入っても内面が見えるように両面にする
   const shellMaterial = createBotwShellMaterial(pal);
   shellMaterial.side = THREE.DoubleSide;
   addElement(
@@ -94,7 +94,6 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       (mesh, lt) => {
         mesh.position.set(origin.x, 0.025, origin.z);
         mesh.rotation.set(-Math.PI / 2, 0, 0);
-        mesh.material.uniforms.uTime.value = lt;
         mesh.material.uniforms.uSweep.value = 1.0;
         mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
         mesh.material.uniforms.uDitherScale.value = getDitherScale();
