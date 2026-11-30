@@ -1,6 +1,5 @@
 // 外殻のシェーダー(Built-in RP)
 import { state, getPalette } from '../config.js';
-import { TIP_SCALE } from '../vfx/flash.js';
 
 export function buildUnityShaderExport() {
   const pal = getPalette();
@@ -160,7 +159,7 @@ export function buildFlashShaderExport() {
   return `Shader "MyWorld/ExplosionCenterFlash" {
     Properties {
         _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
-        _Shrink ("Shrink (1 = Gone, set by script)", Range(0, 1)) = 0.0
+        _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
         _Width ("Ray Width (set by script)", Float) = 1
         _GroundY ("Hide Below This Height (set by script)", Float) = -100000
     }
@@ -180,7 +179,6 @@ export function buildFlashShaderExport() {
             struct appdata {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
-                fixed4 color  : COLOR;    // R = 筋の外側の先端の位置 / ${TIP_SCALE}
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -193,11 +191,20 @@ export function buildFlashShaderExport() {
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(fixed4, _Color)
-                UNITY_DEFINE_INSTANCED_PROP(float, _Shrink)
+                UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             float _GroundY;
             float _Width;
+
+            float GetDitherThreshold(float2 screenPosition) {
+                float2 pixel = floor(screenPosition);
+                float2 low = fmod(pixel, 2.0);
+                float2 high = floor(fmod(pixel, 4.0) / 2.0);
+                float lowValue = 2.0 * low.x + 3.0 * low.y - 4.0 * low.x * low.y;
+                float highValue = 2.0 * high.x + 3.0 * high.y - 4.0 * high.x * high.y;
+                return (lowValue * 4.0 + highValue + 0.5) / 16.0;
+            }
 
             v2f vert(appdata v) {
                 v2f o;
@@ -205,13 +212,10 @@ export function buildFlashShaderExport() {
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 // 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
-                // normal には筋の向きが入っている。向きに直交する成分を縮めて細くし、
-                // 向きの成分を先端へ寄せて短くする
+                // normal には筋の向きが入っている。向きに直交する成分だけ縮めて細くする
                 float3 axis = normalize(v.normal);
-                float d = dot(v.vertex.xyz, axis);
-                float3 side = v.vertex.xyz - axis * d;
-                float shrink = UNITY_ACCESS_INSTANCED_PROP(Props, _Shrink);
-                float3 local = axis * lerp(d, v.color.r * ${TIP_SCALE}.0, shrink) + side * _Width;
+                float3 along = axis * dot(v.vertex.xyz, axis);
+                float3 local = along + (v.vertex.xyz - along) * _Width;
                 float3 wp = mul(unity_ObjectToWorld, float4(local, 1.0)).xyz;
                 float3 toCamera = _WorldSpaceCameraPos.xyz - wp;
                 float distanceToCamera = length(toCamera);
@@ -225,6 +229,7 @@ export function buildFlashShaderExport() {
             fixed4 frag(v2f i) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(i);
                 clip(i.height - _GroundY);
+                clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - GetDitherThreshold(i.pos.xy));
                 return fixed4(UNITY_ACCESS_INSTANCED_PROP(Props, _Color).rgb, 1.0);
             }
             ENDCG

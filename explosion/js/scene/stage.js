@@ -1,5 +1,5 @@
 // 描画の土台と、共有する形状
-import { rayMeshData, groundRayMeshData, sparkMeshData, TIP_SCALE } from '../vfx/flash.js';
+import { rayMeshData, groundRayMeshData, sparkMeshData } from '../vfx/flash.js';
 
 export let renderer, scene, camera;
 export let sunLight, hemiLight;
@@ -19,8 +19,6 @@ function createFlashGeo(data) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
-  const tips = data.colors.filter((_, i) => i % 3 === 0).map(v => v * TIP_SCALE);
-  geo.setAttribute('tip', new THREE.Float32BufferAttribute(tips, 1));
   return geo;
 }
 

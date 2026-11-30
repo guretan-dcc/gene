@@ -89,8 +89,9 @@ export function createRayMaterial(hex) {
     fragmentShader: RAY_FRAG,
     uniforms: {
       uColor: { value: new THREE.Color(hex) },
-      uShrink: { value: 0.0 },
-      uWidth: { value: 1.0 }
+      uFade: { value: 1.0 },
+      uWidth: { value: 1.0 },
+      uDitherScale: { value: getDitherScale() }
     },
     side: THREE.DoubleSide,
     transparent: false,
