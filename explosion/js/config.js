@@ -131,7 +131,7 @@ export const state = {
     shell: true,
     core: true,
     ground: true,
-    hitbox: true
+    hitbox: false
   },
   speed: 1.0,
   paused: false,

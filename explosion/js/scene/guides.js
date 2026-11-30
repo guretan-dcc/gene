@@ -58,7 +58,7 @@ export function syncHitboxAndGuides() {
     }
   }
 
-  const showAerial = isExp && h >= 0.9;
+  const showAerial = isExp && state.layers.hitbox && h >= 0.9;
   aerialGuideGroup.visible = showAerial;
   if (showAerial) {
     aerialGuideGroup.position.set(state.detonationXZ.x, 0, state.detonationXZ.y);
