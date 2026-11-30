@@ -1,5 +1,5 @@
 // 爆発: 外殻・中心の閃光・地面の輪・破片
-import { state, getGroundRadius } from '../config.js';
+import { state } from '../config.js';
 import { createRng, evalExpandScaleFactor, evalBounceY } from '../math.js';
 import { geoCache } from '../scene/stage.js';
 import { burstMotion, SPARK_SCALE, glowAmount } from './flash.js';
@@ -8,8 +8,7 @@ import {
   addElement,
   createBotwShellMaterial,
   createCelCloudMaterial,
-  createRayMaterial,
-  createGroundRingMaterial
+  createRayMaterial
 } from './elements.js';
 
 export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
@@ -20,7 +19,6 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
   const holdDur = state.holdDuration;
   const dissolveDur = state.dissolveDuration;
   const shellTotal = expandDur + holdDur + dissolveDur;
-  const rGround = getGroundRadius(R, origin.y);
 
   // [Layer: shell] 1) 外殻ブラストドーム（完全不透明＋ネイティブ1px 4x4 Bayerディザで実半径 R を明示）
   // 奥の面も描いて、中身に奥行きを出す
@@ -34,6 +32,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.position.copy(origin);
       mesh.material.uniforms.uCenterDither.value = state.centerDither;
       mesh.material.uniforms.uDitherScale.value = getDitherScale();
+      mesh.material.uniforms.uLineWidth.value = state.layers.ground ? state.groundLineWidth : 0;
       // 'core' の表示を切ると中央の光も消す
       mesh.material.uniforms.uGlow.value = state.layers.core
         ? state.centerGlow * glowAmount(lt, expandDur, holdDur)
@@ -82,39 +81,6 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       },
       'core',
       5
-    );
-  }
-
-  // [Layer: ground] 3) 極細でシャープな平面地面交差リング (r_ground = sqrt(R^2 - H^2), 4x4 Bayer消散)
-  if (rGround > 0.04) {
-    addElement(
-      t0, t0 + shellTotal,
-      geoCache.groundDisc,
-      createGroundRingMaterial(pal.groundFill, pal.groundEdge, 0.0),
-      (mesh, lt) => {
-        mesh.position.set(origin.x, 0.025, origin.z);
-        mesh.rotation.set(-Math.PI / 2, 0, 0);
-        mesh.material.uniforms.uSweep.value = 1.0;
-        mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
-        mesh.material.uniforms.uDitherScale.value = getDitherScale();
-        if (lt < expandDur) {
-          const curR = Math.max(0.08, rGround * evalExpandScaleFactor(lt / Math.max(0.001, expandDur)));
-          mesh.scale.set(curR, curR, 1);
-          mesh.material.uniforms.uRadius.value = curR;
-          mesh.material.uniforms.uFade.value = 1.0;
-        } else if (lt < expandDur + holdDur) {
-          mesh.scale.set(rGround, rGround, 1);
-          mesh.material.uniforms.uRadius.value = rGround;
-          mesh.material.uniforms.uFade.value = 1.0;
-        } else {
-          const dp = Math.min(1, (lt - expandDur - holdDur) / Math.max(0.001, dissolveDur));
-          mesh.scale.set(rGround, rGround, 1);
-          mesh.material.uniforms.uRadius.value = rGround;
-          mesh.material.uniforms.uFade.value = Math.pow(1.0 - dp, 1.15);
-        }
-      },
-      'ground',
-      2
     );
   }
 

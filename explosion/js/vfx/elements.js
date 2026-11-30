@@ -55,7 +55,8 @@ export function createBotwShellMaterial(pal) {
       uCenterDither: { value: state.centerDither },
       uGlow: { value: 0.0 },
       uDitherScale: { value: getDitherScale() },
-      uLightDir: { value: LIGHT_DIR }
+      uLightDir: { value: LIGHT_DIR },
+      uLineWidth: { value: state.groundLineWidth }
     },
     side: THREE.FrontSide,
     transparent: false,
@@ -103,8 +104,7 @@ export function createGroundRingMaterial(fillHex, edgeHex, fillAlpha) {
     vertexShader: GROUND_RING_VERT,
     fragmentShader: GROUND_RING_FRAG,
     uniforms: {
-      // 床の線も球の縁と同じく白くしない
-      uEdgeColor: { value: new THREE.Color(fillHex).lerp(new THREE.Color(edgeHex), 0.35) },
+      uEdgeColor: { value: new THREE.Color(edgeHex) },
       uFillColor: { value: new THREE.Color(fillHex) },
       uFade: { value: 1.0 },
       uFillAlpha: { value: fillAlpha || 0.0 },

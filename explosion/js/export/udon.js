@@ -8,7 +8,7 @@ using UnityEngine;
 using VRC.SDKBase;
 
 /// <summary>
-/// 1つの explosionRadius から外殻ドーム・中心の閃光・極細平面地面交差リング sqrt(R^2 - h^2)・
+/// 1つの explosionRadius から外殻ドーム・中心の閃光・地面との交わりの線・
 /// Physics.OverlapSphere 実判定を一括同期する UdonSharp コンポーネント。
 /// 煙・ギザギザ多面体なしのシンプルな完全4x4 Bayerディザ 3フェーズ制御。
 /// </summary>
@@ -27,16 +27,13 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     [SerializeField] MeshRenderer rayRenderer;
     [SerializeField] MeshRenderer sparkRenderer;
     [SerializeField] MeshRenderer groundRayRenderer;
-    [SerializeField] MeshRenderer groundRingRenderer;
     [SerializeField] LayerMask groundLayerMask = ~0;
     [SerializeField] LayerMask damageTargetMask = ~0;
 
     MaterialPropertyBlock _shellProps;
     MaterialPropertyBlock _flashProps;
-    MaterialPropertyBlock _groundProps;
     bool _playing;
     float _elapsed;
-    float _groundRadius;
     float _groundY;
 
     static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
@@ -49,7 +46,6 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     void Start() {
         _shellProps = new MaterialPropertyBlock();
         _flashProps = new MaterialPropertyBlock();
-        _groundProps = new MaterialPropertyBlock();
         SetVisualsActive(false);
     }
 
@@ -60,8 +56,8 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         _elapsed = 0f;
         _playing = true;
 
-        // 1. 数学的に正確な地面交差半径 r_ground = sqrt(R^2 - h^2)
-        UpdateGroundIntersectionRing(worldCenter, explosionRadius);
+        // 1. 閃光を地面より下に出さないための地面の高さ
+        UpdateGroundHeight(worldCenter, explosionRadius);
 
         // 2. 外殻半径と完全一致する3D球判定
         Collider[] hits = Physics.OverlapSphere(worldCenter, explosionRadius, damageTargetMask);
@@ -74,29 +70,15 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
 
         SetVisualsActive(true);
-        ApplyState(0.05f, 0f, 1f, 1f);
+        ApplyState(0.05f, 0f, 1f);
     }
 
-    void UpdateGroundIntersectionRing(Vector3 center, float radius) {
-        _groundRadius = 0f;
+    void UpdateGroundHeight(Vector3 center, float radius) {
         _groundY = -100000f;
-
         RaycastHit hit;
         if (Physics.Raycast(center + Vector3.up * 0.05f, Vector3.down, out hit, radius + 0.1f, groundLayerMask)) {
             _groundY = hit.point.y;
-            float h = Mathf.Max(0f, center.y - hit.point.y);
-            if (h < radius) {
-                _groundRadius = Mathf.Sqrt(Mathf.Max(0f, radius * radius - h * h));
-                if (groundRingRenderer == null) return;
-                Transform gt = groundRingRenderer.transform;
-                gt.position = hit.point + hit.normal * 0.025f;
-                gt.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
-                gt.localScale = new Vector3(_groundRadius * 2f, 1f, _groundRadius * 2f);
-                groundRingRenderer.gameObject.SetActive(true);
-                return;
-            }
         }
-        if (groundRingRenderer != null) groundRingRenderer.gameObject.SetActive(false);
     }
 
     void Update() {
@@ -110,14 +92,14 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             float u = 1f - p;
             float easeOutQuart = 1f - u * u * u * u;
             float over = Mathf.Sin(Mathf.Pow(p, 0.72f) * Mathf.PI) * 0.022f * Mathf.Min(1f, p * 2.5f);
-            ApplyState(explosionRadius * Mathf.Max(0.05f, easeOutQuart + over), 0f, Mathf.Pow(1f - p, 1.6f), 1f);
+            ApplyState(explosionRadius * Mathf.Max(0.05f, easeOutQuart + over), 0f, Mathf.Pow(1f - p, 1.6f));
         } else if (_elapsed < expandDuration + holdDuration) {
             float hp = (_elapsed - expandDuration) / Mathf.Max(0.001f, holdDuration);
             float pulse = 1f + Mathf.Sin(hp * Mathf.PI * 2f) * 0.01f;
-            ApplyState(explosionRadius * pulse, 0f, 0.05f * (1f - hp), 1f);
+            ApplyState(explosionRadius * pulse, 0f, 0.05f * (1f - hp));
         } else if (_elapsed < shellEnd) {
             float dp = Mathf.Clamp01((_elapsed - expandDuration - holdDuration) / Mathf.Max(0.001f, dissolveDuration));
-            ApplyState(explosionRadius * (1f + dp * 0.02f), dp, 0f, Mathf.Pow(1f - dp, 1.15f));
+            ApplyState(explosionRadius * (1f + dp * 0.02f), dp, 0f);
         } else {
             _playing = false;
             SetVisualsActive(false);
@@ -162,7 +144,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         target.SetPropertyBlock(_flashProps);
     }
 
-    void ApplyState(float curRadius, float dissolve, float flash, float groundFade) {
+    void ApplyState(float curRadius, float dissolve, float flash) {
         if (blastShellRenderer != null) {
             blastShellRenderer.transform.localScale = Vector3.one * (curRadius * 2f);
             blastShellRenderer.GetPropertyBlock(_shellProps);
@@ -171,11 +153,6 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
         ApplyFlash();
-        if (groundRingRenderer != null && _groundRadius > 0.01f) {
-            groundRingRenderer.GetPropertyBlock(_groundProps);
-            _groundProps.SetFloat(PropFade, groundFade);
-            groundRingRenderer.SetPropertyBlock(_groundProps);
-        }
     }
 
     void SetVisualsActive(bool active) {
@@ -184,7 +161,6 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         if (rayRenderer != null && !active) rayRenderer.gameObject.SetActive(false);
         if (sparkRenderer != null && !active) sparkRenderer.gameObject.SetActive(false);
         if (groundRayRenderer != null && !active) groundRayRenderer.gameObject.SetActive(false);
-        if (groundRingRenderer != null && !active) groundRingRenderer.gameObject.SetActive(false);
     }
 }
 `;

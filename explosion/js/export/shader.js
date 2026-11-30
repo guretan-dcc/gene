@@ -13,7 +13,7 @@ export function buildUnityShaderExport() {
         _Dissolve ("Dissolve Progress (0 = Hold, 1 = Gone)", Range(0, 1)) = 0.0
         _Flash ("Initial Flash Boost", Range(0, 1)) = 0.0
         _Glow ("Center Glow", Range(0, 1)) = 0.0
-        _IntersectWidth ("Ground/Wall Depth Intersection Line", Range(0, 0.5)) = 0.055
+        _LineWidth ("Ground/Wall Intersection Line Width (m)", Range(0, 0.3)) = ${state.groundLineWidth.toFixed(3)}
     }
 
     SubShader {
@@ -62,7 +62,7 @@ export function buildUnityShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float,  _Glow)
             UNITY_INSTANCING_BUFFER_END(Props)
 
-            float _IntersectWidth;
+            float _LineWidth;
 
             // myWorld MagicObjectFade.shader と完全同一の 4x4 Bayer 閾値関数
             float GetDitherThreshold(float2 screenPosition) {
@@ -100,7 +100,16 @@ export function buildUnityShaderExport() {
                 fixed3 rimCol      = UNITY_ACCESS_INSTANCED_PROP(Props, _RimColor).rgb;
                 fixed3 coreCol     = UNITY_ACCESS_INSTANCED_PROP(Props, _CoreColor).rgb;
 
-                rimCol = lerp(coreCol, rimCol, 0.35);   // 縁は白くせず赤寄りにする
+                // 地面・壁との交わりの線(カメラの深度テクスチャが必要)。奥の面にも描いて輪にする
+                if (_LineWidth > 0.001) {
+                    float sceneDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos)));
+                    if (abs(sceneDepth - i.screenPos.w) < _LineWidth) {
+                        clip(pow(remain, 0.72) - GetDitherThreshold(i.pos.xy));
+                        fixed4 lineCol = fixed4(rimCol, 1.0);
+                        UNITY_APPLY_FOG(i.fogCoord, lineCol);
+                        return lineCol;
+                    }
+                }
 
                 // 奥の面は濃い色で、手前と点がずれるように抜く
                 if (facing < 0) {
@@ -118,17 +127,8 @@ export function buildUnityShaderExport() {
                 float rimSharp = smoothstep(0.60, 0.78, 1.0 - ndv);
                 float rimGlow  = pow(1.0 - ndv, 2.4);
 
-                // 地面・壁との深度交差極細ライン
-                float intersectGlow = 0.0;
-                if (_IntersectWidth > 0.001) {
-                    float rawDepth = SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos));
-                    float sceneDepth = LinearEyeDepth(rawDepth);
-                    float fragDepth = i.screenPos.w;
-                    intersectGlow = 1.0 - saturate(abs(sceneDepth - fragDepth) / _IntersectWidth);
-                }
-
                 // アルファ半透明を使わず、4x4 Bayer ディザ密度のみで抜く
-                float rimWeight = saturate(rimSharp * 0.94 + rimGlow * 0.24 + intersectGlow * 0.52);
+                float rimWeight = saturate(rimSharp * 0.94 + rimGlow * 0.24);
                 float holdDensity = lerp(centerDither, 0.98, rimWeight);
                 float mask = saturate(holdDensity * lerp(remain, pow(remain, 0.72), rimSharp));
                 float glow = smoothstep(0.72, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
@@ -137,7 +137,7 @@ export function buildUnityShaderExport() {
 
                 float ndl = dot(N, L) * 0.5 + 0.5;
                 fixed3 warmBody = lerp(coreCol * 0.92, coreCol * 1.12, smoothstep(0.35, 0.65, ndl));
-                fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.92 + rimGlow * 0.32 + intersectGlow * 0.45));
+                fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.92 + rimGlow * 0.32));
                 col = lerp(col, fixed3(1.0, 0.99, 0.94), saturate(flash * 0.65));
 
                 col = lerp(col, fixed3(1.0, 0.96, 0.97), glow);

@@ -34,6 +34,7 @@ export const BOTW_SHELL_FRAG = `
         uniform float uDitherScale;
         uniform float uGlow;          // 中央の光の強さ
         uniform vec3 uLightDir;
+        uniform float uLineWidth;     // 地面との交わりの線の太さ(m)。0で非表示
 
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
@@ -46,6 +47,13 @@ export const BOTW_SHELL_FRAG = `
           if (remain <= 0.002) discard;
 
           float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
+
+          // 地面との交わりの線(奥の面にも描いて輪にする)
+          if (vWorldPos.y < uLineWidth) {
+            if (pow(remain, 0.72) < thr) discard;
+            gl_FragColor = vec4(uRimColor, 1.0);
+            return;
+          }
 
           // 奥の面は濃い色で、手前と点がずれるように抜く
           if (!gl_FrontFacing) {
@@ -73,8 +81,7 @@ export const BOTW_SHELL_FRAG = `
 
           float ndl = dot(N, L) * 0.5 + 0.5;
           vec3 body = mix(uCoreColor * 0.88, uCoreColor * 1.12, smoothstep(0.32, 0.62, ndl));
-          vec3 edge = mix(uCoreColor, uRimColor, 0.35);   // 縁は白くせず赤寄りにする
-          vec3 col = mix(body, edge, clamp(rimSharp * 0.94 + rimGlow * 0.34, 0.0, 1.0));
+          vec3 col = mix(body, uRimColor, clamp(rimSharp * 0.94 + rimGlow * 0.34, 0.0, 1.0));
           col = mix(col, vec3(1.0, 0.99, 0.94), clamp(uFlash * 0.65, 0.0, 0.7));
 
           col = mix(col, vec3(1.0, 0.96, 0.97), glow);

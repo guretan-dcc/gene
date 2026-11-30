@@ -49,6 +49,7 @@ export function buildImplosionPhase(origin, R, preDur, pal) {
     geoCache.shellSphere,
     createBotwShellMaterial(pal),
     (mesh, lt, p) => {
+      mesh.material.uniforms.uLineWidth.value = state.layers.ground ? state.groundLineWidth : 0;
       mesh.position.copy(origin);
       mesh.scale.setScalar(THREE.MathUtils.lerp(R * 0.85, 0.18, easeInQuad(p)));
       mesh.material.uniforms.uDissolve.value = (1.0 - p) * 0.55;
