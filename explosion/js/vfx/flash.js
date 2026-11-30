@@ -2,10 +2,11 @@
 // 動きは Unity の書き出し(export/udon.js)と同じ式なので、変えるときは両方直す。
 import { createRng, clamp01 } from '../math.js';
 
-const RAYS = 13;
-const GROUND_RAYS = 11;
-const SPARKS = 34;
+const RAYS = 10;
+const GROUND_RAYS = 5;
+const SPARKS = 16;
 // 決まった乱数にして、プレビューと書き出しで同じ形にする
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const SEEDS = { rays: 41, ground: 7, sparks: 93 };
 
 // 向き dir に沿った、両端が尖った細い筋を足す。中心から start〜end の位置で、mid が一番太い
@@ -33,11 +34,12 @@ function addNeedle(data, dir, start, mid, end, width) {
   }
 }
 
-// 向き。x・z は全周、y は minY〜maxY の中でばらつかせる
-function randomDirection(rng, minY, maxY) {
-  const y = minY + (maxY - minY) * rng();
+// i 番目の向き。上下左右に偏らないように区切り、その中でばらつかせる。
+// y は minY〜maxY を count 等分した i 番目の帯から選ぶ
+function randomDirection(rng, i, count, minY, maxY) {
+  const y = minY + (maxY - minY) * ((i + rng()) / count);
   const flat = Math.sqrt(Math.max(0, 1 - y * y));
-  const angle = rng() * Math.PI * 2;
+  const angle = i * GOLDEN_ANGLE + (rng() - 0.5) * 1.4;
   return [Math.cos(angle) * flat, y, Math.sin(angle) * flat];
 }
 
@@ -48,7 +50,7 @@ export function rayMeshData() {
   const data = emptyMesh();
   const rng = createRng(SEEDS.rays);
   for (let i = 0; i < RAYS; i++) {
-    const dir = randomDirection(rng, -0.7, 0.95);
+    const dir = randomDirection(rng, i, RAYS, -1, 1);
     const start = 0.2 + rng() * 0.35;
     const end = 1.05 + rng() * rng() * 0.8;
     addNeedle(data, dir, start, start + (end - start) * 0.35, end, 0.016 + rng() * 0.02);
@@ -61,7 +63,7 @@ export function groundRayMeshData() {
   const data = emptyMesh();
   const rng = createRng(SEEDS.ground);
   for (let i = 0; i < GROUND_RAYS; i++) {
-    const dir = randomDirection(rng, 0, 0.04);
+    const dir = randomDirection(rng, i, GROUND_RAYS, 0, 0.04);
     const start = 0.3 + rng() * 0.5;
     const end = 1.1 + rng() * rng() * 0.8;
     addNeedle(data, dir, start, start + (end - start) * 0.4, end, 0.014 + rng() * 0.018);
@@ -74,7 +76,7 @@ export function sparkMeshData() {
   const data = emptyMesh();
   const rng = createRng(SEEDS.sparks);
   for (let i = 0; i < SPARKS; i++) {
-    const dir = randomDirection(rng, -0.6, 1);
+    const dir = randomDirection(rng, i, SPARKS, -1, 1);
     const far = 0.55 + rng() * 0.45;
     const length = 0.05 + rng() * 0.09;
     addNeedle(data, dir, far - length, far - length * 0.3, far, 0.009 + rng() * 0.01);
