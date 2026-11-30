@@ -123,7 +123,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
     }
 
-    // 起爆の閃光: 長い筋と火花は外へ飛び出して薄く消える。中央の光は起爆直後だけ
+    // 起爆の閃光: 長い筋と火花は一瞬で外へ飛び出して消える。中央の光は起爆直後だけ
     void ApplyFlash() {
         float glow = 1f - Mathf.Clamp01((_elapsed - expandDuration * 0.5f) / Mathf.Max(0.001f, expandDuration * 0.5f + holdDuration * 0.5f));
         if (blastShellRenderer != null) {
@@ -132,20 +132,17 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
 
-        float rayP = Mathf.Clamp01(_elapsed / Mathf.Max(0.18f, expandDuration * 0.8f));
-        float u = 1f - Mathf.Clamp01(rayP / 0.35f);
-        float rayReach = (1f - 0.55f * u * u * u) * (1f + 0.12f * rayP);
-        float rayFade = Mathf.Pow(1f - Mathf.Clamp01((rayP - 0.2f) / 0.8f), 1.3f);
-        ApplyBurst(rayRenderer, rayP, rayReach, rayFade, transform.position);
+        // 筋と火花は同時に出て同時に消える。一瞬で飛び出して止まり、すぐ消える
+        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.14f, expandDuration * 0.65f));
+        float u = 1f - Mathf.Clamp01(p / 0.25f);
+        float reach = 1f - 0.4f * u * u;
+        float fade = 1f - Mathf.Clamp01((p - 0.5f) / 0.5f);
+        ApplyBurst(rayRenderer, p, reach, fade, transform.position);
+        ApplyBurst(sparkRenderer, p, reach * 1.5f, fade, transform.position);
         if (_groundRadius > 0.01f) {
             Vector3 onGround = new Vector3(transform.position.x, _groundY + 0.06f, transform.position.z);
-            ApplyBurst(groundRayRenderer, rayP, rayReach, rayFade, onGround);
+            ApplyBurst(groundRayRenderer, p, reach, fade, onGround);
         }
-
-        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.28f, expandDuration * 1.25f));
-        float v = 1f - p;
-        float sparkFade = Mathf.Pow(1f - Mathf.Clamp01((p - 0.2f) / 0.8f), 1.3f);
-        ApplyBurst(sparkRenderer, p, 0.35f + 1.25f * (1f - v * v * v), sparkFade, transform.position);
     }
 
     void ApplyBurst(MeshRenderer target, float progress, float reach, float fade, Vector3 position) {

@@ -82,29 +82,21 @@ export function sparkMeshData() {
   return data;
 }
 
-// 長い筋(空中と地面): 一気に外へ飛び出し、少し伸び続けながら薄く消える。reach は爆破半径に対する倍率
-export function rayMotion(lt, expand) {
-  const duration = Math.max(0.18, expand * 0.8);
+// 筋と火花は同時に出て同時に消える。一瞬で飛び出して止まり、すぐ消える。
+// reach はメッシュの大きさ(伸びきった状態を 1 とする)
+export function burstMotion(lt, expand) {
+  const duration = Math.max(0.14, expand * 0.65);
   const p = clamp01(lt / duration);
-  const u = 1 - clamp01(p / 0.35);
+  const u = 1 - clamp01(p / 0.25);
   return {
     visible: lt >= 0 && lt < duration,
-    reach: (1 - 0.55 * u * u * u) * (1 + 0.12 * p),
-    fade: Math.pow(1 - clamp01((p - 0.2) / 0.8), 1.3)
+    reach: 1 - 0.4 * u * u,
+    fade: 1 - clamp01((p - 0.5) / 0.5)
   };
 }
 
-// 火花: 落ちずにまっすぐ外へ飛んで、薄く消える
-export function sparkMotion(lt, expand) {
-  const duration = Math.max(0.28, expand * 1.25);
-  const p = clamp01(lt / duration);
-  const u = 1 - p;
-  return {
-    visible: lt >= 0 && lt < duration,
-    reach: 0.35 + 1.25 * (1 - u * u * u),
-    fade: Math.pow(1 - clamp01((p - 0.2) / 0.8), 1.3)
-  };
-}
+// 火花のメッシュ(半径1)を爆破半径の外まで広げる倍率
+export const SPARK_SCALE = 1.5;
 
 // 外殻の中央の光(0〜1): 起爆直後だけ出て、停止の途中で消える
 export function glowAmount(lt, expand, hold) {
