@@ -13,7 +13,7 @@ export function buildUnityShaderExport() {
         _Dissolve ("Dissolve Progress (0 = Hold, 1 = Gone)", Range(0, 1)) = 0.0
         _Flash ("Initial Flash Boost", Range(0, 1)) = 0.0
         _Glow ("Center Glow", Range(0, 1)) = 0.0
-        _IntersectWidth ("Ground/Wall Depth Intersection Line", Range(0, 0.5)) = 0.055
+        _LineWidth ("Rim & Floor Line Width (m)", Range(0, 0.3)) = ${state.groundLineWidth.toFixed(3)}
     }
 
     SubShader {
@@ -51,6 +51,7 @@ export function buildUnityShaderExport() {
                 float4 screenPos : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
                 float outside    : TEXCOORD4;
+                float radius     : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -64,7 +65,14 @@ export function buildUnityShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float,  _Glow)
             UNITY_INSTANCING_BUFFER_END(Props)
 
-            float _IntersectWidth;
+            float _LineWidth;
+
+            // 球の縁と床との交わりで共通の線。fromEdge は縁からの距離(m)
+            float EdgeLine(float fromEdge, float width) {
+                float core = 1.0 - smoothstep(width, width * 2.0, fromEdge);
+                float soft = 0.3 * (1.0 - smoothstep(width, width * 6.0, fromEdge));
+                return max(core, soft);
+            }
 
             v2f vert(appdata v) {
                 v2f o;
@@ -77,6 +85,7 @@ export function buildUnityShaderExport() {
                 o.screenPos = ComputeScreenPos(o.pos);
                 // カメラが球の外なら 1(外にいるときは奥の面を描かない)
                 float radius = 0.5 * length(unity_ObjectToWorld._m00_m10_m20);
+                o.radius = radius;
                 o.outside = step(radius, distance(_WorldSpaceCameraPos.xyz, unity_ObjectToWorld._m03_m13_m23));
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
@@ -108,29 +117,29 @@ export function buildUnityShaderExport() {
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
 
                 float ndv = saturate(dot(N, V));
-                float rimSharp = smoothstep(0.62, 0.92, 1.0 - ndv);   // 外周の明るい縁
-                float rimGlow  = smoothstep(0.02, 0.85, 1.0 - ndv);   // 中央から縁へのグラデーション
+                // 見た目の輪郭からの距離(m)で縁を描く
+                float fromEdge = i.radius * (1.0 - sqrt(max(0.0, 1.0 - ndv * ndv)));
+                float rim = EdgeLine(fromEdge, _LineWidth);
+                float rimGlow = smoothstep(0.02, 0.85, 1.0 - ndv);   // 中央から縁へのグラデーション
 
-                // 地面・壁との深度交差極細ライン
-                float intersectGlow = 0.0;
-                if (_IntersectWidth > 0.001) {
+                // 地面・壁と交わる部分にも同じ線を描く(カメラの深度テクスチャが必要)
+                if (_LineWidth > 0.001) {
                     float rawDepth = SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos));
                     float sceneDepth = LinearEyeDepth(rawDepth);
                     float fragDepth = i.screenPos.w;
-                    intersectGlow = 1.0 - saturate(abs(sceneDepth - fragDepth) / _IntersectWidth);
+                    rim = max(rim, EdgeLine(abs(sceneDepth - fragDepth), _LineWidth));
                 }
 
                 // 中央は透けて、縁に向かってなめらかに濃くなる
-                float rimWeight = saturate(rimSharp * 0.6 + rimGlow * 0.55 + intersectGlow * 0.52);
-                float density = lerp(centerDither, 0.97, rimWeight);
-                float alpha = density * lerp(remain, pow(remain, 0.72), rimSharp);
+                float density = lerp(centerDither, 0.72, rimGlow);
+                float alpha = max(density * remain, rim * pow(remain, 0.72));
                 float glow = smoothstep(0.55, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
                 alpha = saturate(max(alpha, glow * 0.9 * remain));
 
                 float ndl = dot(N, L) * 0.5 + 0.5;
                 fixed3 warmBody = lerp(coreCol * 0.92, coreCol * 1.12, smoothstep(0.2, 0.8, ndl));
                 warmBody = lerp(coreCol * 0.75, warmBody, rimGlow);
-                fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.65 + rimGlow * rimGlow * 0.55 + intersectGlow * 0.45));
+                fixed3 col = lerp(warmBody, rimCol, max(rim, rimGlow * rimGlow * 0.3));
                 col = lerp(col, fixed3(1.0, 0.99, 0.94), saturate(flash * 0.65));
 
                 col = lerp(col, fixed3(1.0, 0.96, 0.97), glow);

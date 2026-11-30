@@ -11,7 +11,7 @@ export function buildTelegraphPhase(origin, R, preDur, pal) {
     addElement(
       0, preDur,
       geoCache.groundDisc,
-      createGroundRingMaterial(pal.groundFill, pal.groundEdge, 0.14),
+      createGroundRingMaterial(pal.groundFill, pal.rim, 0.14),
       (mesh, lt, p) => {
         mesh.position.set(origin.x, 0.023, origin.z);
         mesh.rotation.set(-Math.PI / 2, 0, 0);
@@ -49,6 +49,7 @@ export function buildImplosionPhase(origin, R, preDur, pal) {
     geoCache.shellSphere,
     createBotwShellMaterial(pal),
     (mesh, lt, p) => {
+      mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
       mesh.position.copy(origin);
       mesh.scale.setScalar(THREE.MathUtils.lerp(R * 0.85, 0.18, easeInQuad(p)));
       mesh.material.uniforms.uDissolve.value = (1.0 - p) * 0.55;
@@ -87,7 +88,7 @@ export function buildTimerPhase(origin, R, preDur, pal) {
     addElement(
       0, preDur,
       geoCache.groundDisc,
-      createGroundRingMaterial(pal.groundFill, pal.groundEdge, 0.12),
+      createGroundRingMaterial(pal.groundFill, pal.rim, 0.12),
       (mesh, lt, p) => {
         mesh.position.set(origin.x, 0.023, origin.z);
         mesh.rotation.set(-Math.PI / 2, 0, 0);

@@ -55,7 +55,8 @@ export function createBotwShellMaterial(pal) {
       uCenterDither: { value: state.centerDither },
       uGlow: { value: 0.0 },
       uDitherScale: { value: getDitherScale() },
-      uLightDir: { value: LIGHT_DIR }
+      uLightDir: { value: LIGHT_DIR },
+      uLineWidth: { value: state.groundLineWidth }
     },
     side: THREE.FrontSide,
     transparent: true,

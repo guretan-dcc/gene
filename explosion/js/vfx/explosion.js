@@ -34,6 +34,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.position.copy(origin);
       mesh.material.uniforms.uCenterDither.value = state.centerDither;
       mesh.material.uniforms.uDitherScale.value = getDitherScale();
+      mesh.material.uniforms.uLineWidth.value = state.groundLineWidth;
       // 'core' の表示を切ると中央の光も消す
       mesh.material.uniforms.uGlow.value = state.layers.core
         ? state.centerGlow * glowAmount(lt, expandDur, holdDur)
@@ -90,7 +91,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     addElement(
       t0, t0 + shellTotal,
       geoCache.groundDisc,
-      createGroundRingMaterial(pal.groundFill, pal.groundEdge, 0.0),
+      createGroundRingMaterial(pal.groundFill, pal.rim, 0.0),
       (mesh, lt) => {
         mesh.position.set(origin.x, 0.025, origin.z);
         mesh.rotation.set(-Math.PI / 2, 0, 0);
@@ -114,7 +115,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
         }
       },
       'ground',
-      2
+      9 // 球より後に描いて、球の縁と同じ見え方にする
     );
   }
 
