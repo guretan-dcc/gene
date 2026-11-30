@@ -1,10 +1,12 @@
-// 起爆の閃光: 長い光の筋、飛び散る火花、外殻の中央の淡い光。
+// 起爆の閃光: 空中と地面の長い光の筋、飛び散る火花、外殻の中央の淡い光。
 // 動きは Unity の書き出し(export/udon.js)と同じ式なので、変えるときは両方直す。
-import { clamp01 } from '../math.js';
+import { createRng, clamp01 } from '../math.js';
 
-const RAYS = 8;
-const SPARKS = 36;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const RAYS = 13;
+const GROUND_RAYS = 11;
+const SPARKS = 34;
+// 決まった乱数にして、プレビューと書き出しで同じ形にする
+const SEEDS = { rays: 41, ground: 7, sparks: 93 };
 
 // 向き dir に沿った、両端が尖った細い筋を足す。中心から start〜end の位置で、mid が一番太い
 function addNeedle(data, dir, start, mid, end, width) {
@@ -31,58 +33,76 @@ function addNeedle(data, dir, start, mid, end, width) {
   }
 }
 
-// 上半分(少し下も含む)に均等に散らした向き
-function spreadDirection(i, count, turn) {
-  const y = -0.08 + 1.04 * ((i + 0.5) / count);
-  const flat = Math.sqrt(1 - y * y);
-  const angle = i * GOLDEN_ANGLE + turn;
+// 向き。x・z は全周、y は minY〜maxY の中でばらつかせる
+function randomDirection(rng, minY, maxY) {
+  const y = minY + (maxY - minY) * rng();
+  const flat = Math.sqrt(Math.max(0, 1 - y * y));
+  const angle = rng() * Math.PI * 2;
   return [Math.cos(angle) * flat, y, Math.sin(angle) * flat];
 }
 
 const emptyMesh = () => ({ positions: [], normals: [], colors: [], indices: [] });
 
-// 長い光の筋(半径1)。中心は空けて、まぶしくならないようにする
+// 外まで飛び出す長い筋(半径1=爆破半径)。下向きも含め、中心は空ける
 export function rayMeshData() {
   const data = emptyMesh();
+  const rng = createRng(SEEDS.rays);
   for (let i = 0; i < RAYS; i++) {
-    const length = [1, 0.74, 0.9, 0.66][i % 4];
-    addNeedle(data, spreadDirection(i, RAYS, 0.6), 0.22, 0.46 * length, length, 0.017);
+    const dir = randomDirection(rng, -0.7, 0.95);
+    const start = 0.2 + rng() * 0.35;
+    const end = 1.05 + rng() * rng() * 0.8;
+    addNeedle(data, dir, start, start + (end - start) * 0.35, end, 0.008 + rng() * 0.012);
   }
   return data;
 }
 
-// 火花(半径1)。外寄りに散らした短い筋
+// 地面に沿って走る筋。地面の高さに置いて使う
+export function groundRayMeshData() {
+  const data = emptyMesh();
+  const rng = createRng(SEEDS.ground);
+  for (let i = 0; i < GROUND_RAYS; i++) {
+    const dir = randomDirection(rng, 0, 0.04);
+    const start = 0.3 + rng() * 0.5;
+    const end = 1.1 + rng() * rng() * 0.8;
+    addNeedle(data, dir, start, start + (end - start) * 0.4, end, 0.007 + rng() * 0.011);
+  }
+  return data;
+}
+
+// 外へ飛び散る短い筋
 export function sparkMeshData() {
   const data = emptyMesh();
+  const rng = createRng(SEEDS.sparks);
   for (let i = 0; i < SPARKS; i++) {
-    const far = 0.7 + 0.3 * ((i * 7) % 11) / 10;
-    addNeedle(data, spreadDirection(i, SPARKS, 2.1), far - 0.09, far - 0.025, far, 0.009);
+    const dir = randomDirection(rng, -0.6, 1);
+    const far = 0.55 + rng() * 0.45;
+    const length = 0.05 + rng() * 0.09;
+    addNeedle(data, dir, far - length, far - length * 0.3, far, 0.005 + rng() * 0.006);
   }
   return data;
 }
 
-// 光の筋: ほぼ伸びきった状態で現れ、まとめて点が抜けるように消える。reach は爆破半径に対する倍率
+// 長い筋(空中と地面): 一気に外へ飛び出し、少し伸び続けながら薄く消える。reach は爆破半径に対する倍率
 export function rayMotion(lt, expand) {
-  const duration = Math.max(0.26, expand * 1.15);
+  const duration = Math.max(0.45, expand * 2);
   const p = clamp01(lt / duration);
-  const u = 1 - clamp01(p / 0.3);
+  const u = 1 - clamp01(p / 0.25);
   return {
     visible: lt >= 0 && lt < duration,
-    reach: 1 - 0.45 * u * u,
-    fade: 1 - clamp01((p - 0.6) / 0.4)
+    reach: (1 - 0.55 * u * u * u) * (1 + 0.12 * p),
+    fade: Math.pow(1 - clamp01((p - 0.15) / 0.85), 1.3)
   };
 }
 
-// 火花: 勢いよく外へ飛び、落ちながら消える。drop は爆破半径に対する落下量
+// 火花: 落ちずにまっすぐ外へ飛んで、薄く消える
 export function sparkMotion(lt, expand, hold) {
-  const duration = Math.max(0.5, expand + hold);
+  const duration = Math.max(0.6, expand + hold);
   const p = clamp01(lt / duration);
   const u = 1 - p;
   return {
     visible: lt >= 0 && lt < duration,
-    reach: 0.3 + 0.85 * (1 - u * u * u),
-    drop: 0.3 * p * p,
-    fade: 1 - clamp01((p - 0.45) / 0.55)
+    reach: 0.35 + 1.25 * (1 - u * u * u),
+    fade: Math.pow(1 - clamp01((p - 0.2) / 0.8), 1.3)
   };
 }
 

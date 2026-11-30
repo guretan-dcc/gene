@@ -158,7 +158,7 @@ export function buildFlashShaderExport() {
     Properties {
         _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
         _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
-        _InFront ("Draw In Front Of Shell (Rays = 1, Sparks = 0)", Range(0, 1)) = 1.0
+        _GroundY ("Hide Below This Height (set by script)", Float) = -100000
     }
 
     SubShader {
@@ -180,6 +180,7 @@ export function buildFlashShaderExport() {
 
             struct v2f {
                 float4 pos : SV_POSITION;
+                float height : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -189,7 +190,7 @@ export function buildFlashShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
-            float _InFront;
+            float _GroundY;
 
             float GetDitherThreshold(float2 screenPosition) {
                 float2 pixel = floor(screenPosition);
@@ -209,14 +210,16 @@ export function buildFlashShaderExport() {
                 float3 wp = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float3 toCamera = _WorldSpaceCameraPos.xyz - wp;
                 float distanceToCamera = length(toCamera);
+                o.height = wp.y;
                 float radius = length(unity_ObjectToWorld._m00_m10_m20);
-                wp += toCamera / distanceToCamera * (min(radius, distanceToCamera * 0.9) * _InFront);
+                wp += toCamera / distanceToCamera * min(radius, distanceToCamera * 0.9);
                 o.pos = UnityWorldToClipPos(wp);
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(i);
+                clip(i.height - _GroundY);
                 clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - GetDitherThreshold(i.pos.xy));
                 return fixed4(UNITY_ACCESS_INSTANCED_PROP(Props, _Color).rgb, 1.0);
             }

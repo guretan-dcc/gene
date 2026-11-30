@@ -3,7 +3,7 @@ import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
 import { buildUnityShaderExport, buildFlashShaderExport } from './shader.js';
 import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
-import { rayMeshData, sparkMeshData } from '../vfx/flash.js';
+import { rayMeshData, groundRayMeshData, sparkMeshData } from '../vfx/flash.js';
 import { buildUdonSharpExport } from './udon.js';
 import { buildGuideAndJsonExport } from './guide.js';
 
@@ -42,6 +42,7 @@ export const createAssets = () => [
   asset('BotwReadableExplosionShell.shader', buildUnityShaderExport()),
   asset('ExplosionFlash.shader', buildFlashShaderExport()),
   asset('ExplosionRays.asset', meshAsset('ExplosionRays', rayMeshData())),
+  asset('ExplosionGroundRays.asset', meshAsset('ExplosionGroundRays', groundRayMeshData())),
   asset('ExplosionSparks.asset', meshAsset('ExplosionSparks', sparkMeshData())),
   asset('ReadableExplosionVFX.cs', buildUdonSharpExport()),
   asset('Setup.md', buildGuideAndJsonExport())

@@ -26,6 +26,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     [SerializeField] MeshRenderer blastShellRenderer;
     [SerializeField] MeshRenderer rayRenderer;
     [SerializeField] MeshRenderer sparkRenderer;
+    [SerializeField] MeshRenderer groundRayRenderer;
     [SerializeField] MeshRenderer groundRingRenderer;
     [SerializeField] LayerMask groundLayerMask = ~0;
     [SerializeField] LayerMask damageTargetMask = ~0;
@@ -36,10 +37,12 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     bool _playing;
     float _elapsed;
     float _groundRadius;
+    float _groundY;
 
     static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
     static readonly int PropFlash = Shader.PropertyToID("_Flash");
     static readonly int PropGlow = Shader.PropertyToID("_Glow");
+    static readonly int PropGroundY = Shader.PropertyToID("_GroundY");
     static readonly int PropFade = Shader.PropertyToID("_Fade");
 
     void Start() {
@@ -75,13 +78,15 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
 
     void UpdateGroundIntersectionRing(Vector3 center, float radius) {
         _groundRadius = 0f;
-        if (groundRingRenderer == null) return;
+        _groundY = -100000f;
 
         RaycastHit hit;
         if (Physics.Raycast(center + Vector3.up * 0.05f, Vector3.down, out hit, radius + 0.1f, groundLayerMask)) {
+            _groundY = hit.point.y;
             float h = Mathf.Max(0f, center.y - hit.point.y);
             if (h < radius) {
                 _groundRadius = Mathf.Sqrt(Mathf.Max(0f, radius * radius - h * h));
+                if (groundRingRenderer == null) return;
                 Transform gt = groundRingRenderer.transform;
                 gt.position = hit.point + hit.normal * 0.025f;
                 gt.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
@@ -90,7 +95,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
                 return;
             }
         }
-        groundRingRenderer.gameObject.SetActive(false);
+        if (groundRingRenderer != null) groundRingRenderer.gameObject.SetActive(false);
     }
 
     void Update() {
@@ -118,7 +123,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
     }
 
-    // 起爆の閃光: 光の筋はまとめて消え、火花は外へ飛んで落ちる。中央の光は起爆直後だけ
+    // 起爆の閃光: 長い筋と火花は外へ飛び出して薄く消える。中央の光は起爆直後だけ
     void ApplyFlash() {
         float glow = 1f - Mathf.Clamp01((_elapsed - expandDuration * 0.5f) / Mathf.Max(0.001f, expandDuration * 0.5f + holdDuration * 0.5f));
         if (blastShellRenderer != null) {
@@ -127,24 +132,32 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
 
-        float rayP = Mathf.Clamp01(_elapsed / Mathf.Max(0.26f, expandDuration * 1.15f));
-        float u = 1f - Mathf.Clamp01(rayP / 0.3f);
-        ApplyBurst(rayRenderer, rayP, 1f - 0.45f * u * u, 0f, 1f - Mathf.Clamp01((rayP - 0.6f) / 0.4f));
+        float rayP = Mathf.Clamp01(_elapsed / Mathf.Max(0.45f, expandDuration * 2f));
+        float u = 1f - Mathf.Clamp01(rayP / 0.25f);
+        float rayReach = (1f - 0.55f * u * u * u) * (1f + 0.12f * rayP);
+        float rayFade = Mathf.Pow(1f - Mathf.Clamp01((rayP - 0.15f) / 0.85f), 1.3f);
+        ApplyBurst(rayRenderer, rayP, rayReach, rayFade, transform.position);
+        if (_groundRadius > 0.01f) {
+            Vector3 onGround = new Vector3(transform.position.x, _groundY + 0.06f, transform.position.z);
+            ApplyBurst(groundRayRenderer, rayP, rayReach, rayFade, onGround);
+        }
 
-        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.5f, expandDuration + holdDuration));
+        float p = Mathf.Clamp01(_elapsed / Mathf.Max(0.6f, expandDuration + holdDuration));
         float v = 1f - p;
-        ApplyBurst(sparkRenderer, p, 0.3f + 0.85f * (1f - v * v * v), 0.3f * p * p, 1f - Mathf.Clamp01((p - 0.45f) / 0.55f));
+        float sparkFade = Mathf.Pow(1f - Mathf.Clamp01((p - 0.2f) / 0.8f), 1.3f);
+        ApplyBurst(sparkRenderer, p, 0.35f + 1.25f * (1f - v * v * v), sparkFade, transform.position);
     }
 
-    void ApplyBurst(MeshRenderer target, float progress, float reach, float drop, float fade) {
+    void ApplyBurst(MeshRenderer target, float progress, float reach, float fade, Vector3 position) {
         if (target == null) return;
         bool visible = progress < 1f;
         target.gameObject.SetActive(visible);
         if (!visible) return;
-        target.transform.position = transform.position + Vector3.down * (explosionRadius * drop);
+        target.transform.position = position;
         target.transform.localScale = Vector3.one * (explosionRadius * reach);
         target.GetPropertyBlock(_flashProps);
         _flashProps.SetFloat(PropFade, fade);
+        _flashProps.SetFloat(PropGroundY, _groundY);
         target.SetPropertyBlock(_flashProps);
     }
 
@@ -169,6 +182,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         // 閃光は ApplyFlash が時間に合わせて表示する
         if (rayRenderer != null && !active) rayRenderer.gameObject.SetActive(false);
         if (sparkRenderer != null && !active) sparkRenderer.gameObject.SetActive(false);
+        if (groundRayRenderer != null && !active) groundRayRenderer.gameObject.SetActive(false);
         if (groundRingRenderer != null && !active) groundRingRenderer.gameObject.SetActive(false);
     }
 }

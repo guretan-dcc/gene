@@ -2,13 +2,13 @@
 import { state, getGroundRadius } from '../config.js';
 import { createRng, evalExpandScaleFactor, evalBounceY } from '../math.js';
 import { geoCache } from '../scene/stage.js';
-import { RAY_VERT } from '../shaders.js';
 import { rayMotion, sparkMotion, glowAmount } from './flash.js';
 import {
   getDitherScale,
   addElement,
   createBotwShellMaterial,
   createCelCloudMaterial,
+  createRayMaterial,
   createGroundRingMaterial
 } from './elements.js';
 
@@ -60,22 +60,22 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     8
   );
 
-  // [Layer: core] 2) 起爆の閃光: 長い光の筋と、飛び散る火花(flash.js)
+  // [Layer: core] 2) 起爆の閃光: 空中と地面の長い筋と、飛び散る火花(flash.js)
+  const rays = lt => rayMotion(lt, expandDur);
   const bursts = [
-    [geoCache.rays, lt => rayMotion(lt, expandDur), true],
-    [geoCache.sparks, lt => sparkMotion(lt, expandDur, holdDur), false]
+    [geoCache.rays, rays, origin.y],
+    [geoCache.sparks, lt => sparkMotion(lt, expandDur, holdDur), origin.y]
   ];
-  for (const [geo, motionAt, inFront] of bursts) {
-    const material = createCelCloudMaterial(pal.rim, pal.rim, '#000000', 0);
-    if (inFront) material.vertexShader = RAY_VERT;
+  if (rGround > 0.04) bursts.push([geoCache.groundRays, rays, 0.06]);
+  for (const [geo, motionAt, height] of bursts) {
     addElement(
       t0, t0 + shellTotal,
       geo,
-      material,
+      createRayMaterial(pal.rim),
       (mesh, lt) => {
         const motion = motionAt(lt);
         mesh.visible = motion.visible;
-        mesh.position.set(origin.x, origin.y - R * (motion.drop || 0), origin.z);
+        mesh.position.set(origin.x, height, origin.z);
         mesh.scale.setScalar(R * motion.reach);
         mesh.material.uniforms.uDitherScale.value = getDitherScale();
         mesh.material.uniforms.uFade.value = motion.fade;

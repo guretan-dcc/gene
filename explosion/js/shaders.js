@@ -140,19 +140,30 @@ export const CEL_CLOUD_FRAG = `
 
 // 光の筋用: 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
 export const RAY_VERT = `
-        varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
-        varying float vLocalY;
         void main() {
-          vLocalY = position.y;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
-          vWorldNormal = normalize(mat3(modelMatrix) * normal);
           vec3 toCamera = cameraPosition - wp.xyz;
           float distanceToCamera = length(toCamera);
           float pull = min(length(modelMatrix[0].xyz), distanceToCamera * 0.9);
           wp.xyz += toCamera / distanceToCamera * pull;
           gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `;
+
+export const RAY_FRAG = `
+        uniform vec3 uColor;
+        uniform float uFade;
+        uniform float uDitherScale;
+        varying vec3 vWorldPos;
+
+        ${BAYER_GLSL}
+
+        void main() {
+          if (vWorldPos.y < 0.0) discard;
+          if (uFade < GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0))) discard;
+          gl_FragColor = vec4(uColor, 1.0);
         }
       `;
 

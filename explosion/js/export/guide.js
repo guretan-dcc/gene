@@ -40,7 +40,7 @@ export function buildGuideAndJsonExport() {
 ## 1. 煙・ギザギザ多面体なしのクリーン3レイヤー構成（myWorld統一仕様）
 1. **外殻ドーム (\`BlastShell\`)**: 標準の Sphere に同梱の \`BotwReadableExplosionShell.shader\`（\`Queue=AlphaTest\`・\`ZWrite On\`・GPU Instancing ON）を割り当て。
    - \`MagicObjectFade.shader\` と同一のネイティブ1px 4×4 Bayer ディザで、中央面を \`_CenterDither = ${state.centerDither.toFixed(2)}\` の密度で抜きつつ、外周リムで実半径 \`${R.toFixed(2)}m\` をくっきり表示します。
-2. **閃光 (\`Rays\` / \`Sparks\`)**: 空の GameObject を2つ作って MeshFilter と MeshRenderer を付け、メッシュにそれぞれ同梱の \`ExplosionRays.asset\` と \`ExplosionSparks.asset\`、マテリアルに \`ExplosionFlash.shader\` のもの（\`Sparks\` 用は \`_InFront = 0\` にした別マテリアル）を割り当てて、スクリプトの \`rayRenderer\` と \`sparkRenderer\` に設定します。動きと消え方はスクリプトが制御します。中央の光は外殻シェーダーに含まれます。
+2. **閃光 (\`Rays\` / \`GroundRays\` / \`Sparks\`)**: 空の GameObject を3つ作って MeshFilter と MeshRenderer を付け、メッシュにそれぞれ同梱の \`ExplosionRays.asset\`・\`ExplosionGroundRays.asset\`・\`ExplosionSparks.asset\`、マテリアルに \`ExplosionFlash.shader\` のもの（共通で1つ）を割り当てて、スクリプトの \`rayRenderer\`・\`groundRayRenderer\`・\`sparkRenderer\` に設定します。動き・消え方・地面より下を隠す高さはスクリプトが制御します。中央の光は外殻シェーダーに含まれます。
 3. **地面交差リング (\`GroundRing\`)**: 平面 Quad を \`y = +0.025\` に配置し、極細リング（幅 \`${state.groundLineWidth.toFixed(3)}m\`）を \`r_ground = sqrt(R² - H²)\`（現在 \`${rG.toFixed(2)}m\`）へスケーリング。消散も 4×4 Bayer 抜き。
 
 ## 2. 現在のパラメータ JSON

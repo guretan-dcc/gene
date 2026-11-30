@@ -7,7 +7,9 @@ import {
   CEL_CLOUD_VERT,
   CEL_CLOUD_FRAG,
   GROUND_RING_VERT,
-  GROUND_RING_FRAG
+  GROUND_RING_FRAG,
+  RAY_VERT,
+  RAY_FRAG
 } from '../shaders.js';
 
 export const timelineElements = [];
@@ -73,6 +75,21 @@ export function createCelCloudMaterial(litHex, shadeHex, emissiveHex, emissiveSt
       uDitherScale: { value: getDitherScale() },
       uHeightReveal: { value: -1.0 },
       uLightDir: { value: LIGHT_DIR }
+    },
+    side: THREE.DoubleSide,
+    transparent: false,
+    depthWrite: true
+  });
+}
+
+export function createRayMaterial(hex) {
+  return new THREE.ShaderMaterial({
+    vertexShader: RAY_VERT,
+    fragmentShader: RAY_FRAG,
+    uniforms: {
+      uColor: { value: new THREE.Color(hex) },
+      uFade: { value: 1.0 },
+      uDitherScale: { value: getDitherScale() }
     },
     side: THREE.DoubleSide,
     transparent: false,
