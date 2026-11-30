@@ -15,7 +15,7 @@ const SLIDERS = [
   { key: 'holdDuration', digits: 2, unit: 's', rebuild: true },
   { key: 'dissolveDuration', digits: 2, unit: 's', rebuild: true },
   { key: 'centerDither', digits: 2, unit: '' },
-  { key: 'coreDither', digits: 2, unit: '' },
+  { key: 'centerGlow', digits: 2, unit: '' },
   { key: 'groundLineWidth', digits: 3, unit: 'm' }
 ];
 const LAYERS = ['shell', 'core', 'ground', 'hitbox'];

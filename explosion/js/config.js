@@ -121,12 +121,12 @@ export const state = {
   radius: 4.0,
   height: 0.6,
   centerDither: 0.36,
-  coreDither: 0.42,
+  centerGlow: 0.9,
   groundLineWidth: 0.035,
   detonationXZ: new THREE.Vector2(0, 0),
   // 4x4 Bayer ディザのドット粒度 (1.0 = myWorld MagicObjectFade.shader 同一のネイティブ1px)
   ditherPixelSize: 1.0,
-  // 個別レイヤー表示トグル（外殻＋滑らかな真ん中コア＋極細床リング＋実判定ワイヤー）
+  // 個別レイヤー表示トグル（外殻＋中心の閃光＋極細床リング＋実判定ワイヤー）
   layers: {
     shell: true,
     core: true,

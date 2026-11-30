@@ -52,7 +52,7 @@
         <details class="ui-section">
           <summary>見た目</summary>
           <label class="ui-row"><span>外殻の濃さ</span><input id="centerDither" type="range" min="0.08" max="0.88" step="0.02"><output id="centerDitherVal"></output></label>
-          <label class="ui-row"><span>中心の濃さ</span><input id="coreDither" type="range" min="0.06" max="1" step="0.02"><output id="coreDitherVal"></output></label>
+          <label class="ui-row"><span>中心の光</span><input id="centerGlow" type="range" min="0" max="1" step="0.02"><output id="centerGlowVal"></output></label>
           <label class="ui-row"><span>床の線の太さ</span><input id="groundLineWidth" type="range" min="0.012" max="0.14" step="0.004"><output id="groundLineWidthVal"></output></label>
           <div class="ui-row"><span>ディザの粒</span>
           <div id="dither" class="ui-grid cols-3"><button type="button" data-value="1">1px</button><button type="button" data-value="1.5">1.5px</button><button type="button" data-value="2">2px</button></div>
@@ -66,14 +66,14 @@
           <div id="cameraPreset" class="ui-grid cols-4"><button type="button" data-value="orbit">3人称</button><button type="button" data-value="topdown">真上</button><button type="button" data-value="side">横</button><button type="button" data-value="vr_fpv">1人称</button></div>
           <div id="environment" class="ui-grid"><button type="button" data-value="island">浮島</button><button type="button" data-value="dark">暗室</button></div>
           <label class="ui-row"><span>外殻</span><input id="layer-shell" type="checkbox"></label>
-          <label class="ui-row"><span>中心の火球</span><input id="layer-core" type="checkbox"></label>
+          <label class="ui-row"><span>中心の閃光</span><input id="layer-core" type="checkbox"></label>
           <label class="ui-row"><span>地面の輪</span><input id="layer-ground" type="checkbox"></label>
           <label class="ui-row"><span>判定の線</span><input id="layer-hitbox" type="checkbox"></label>
         </details>
         <section class="ui-section">
           <h2>書き出し</h2>
           <button id="btn-export" type="button" class="ui-primary">Unity書き出し (.unitypackage)</button>
-          <p class="ui-note">外殻のシェーダー、UdonSharp、手順と設定値が入ります。</p>
+          <p class="ui-note">外殻と閃光のシェーダー、閃光のメッシュ、UdonSharp、手順と設定値が入ります。</p>
         </section>
       </div>
     </aside>

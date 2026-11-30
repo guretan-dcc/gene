@@ -1,4 +1,5 @@
 // 描画の土台と、共有する形状
+import { flashMeshData } from '../vfx/flash.js';
 
 export let renderer, scene, camera;
 export let sunLight, hemiLight;
@@ -14,9 +15,18 @@ export function makeFlatGeo(geo) {
   return g;
 }
 
+function createFlashGeo() {
+  const data = flashMeshData();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
+  return geo;
+}
+
 export function initSharedGeometries() {
   geoCache.shellSphere = new THREE.SphereGeometry(1, 36, 24);
   geoCache.coreSphere  = new THREE.SphereGeometry(1, 32, 22);
+  geoCache.flash       = createFlashGeo();
   geoCache.cloudSphere = new THREE.SphereGeometry(1, 16, 12); // 滑らか丸いセル雲用（角張らない）
   geoCache.groundDisc  = new THREE.PlaneGeometry(2, 2);
   geoCache.box         = makeFlatGeo(new THREE.BoxGeometry(1, 1, 1));

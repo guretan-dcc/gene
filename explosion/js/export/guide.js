@@ -29,7 +29,7 @@ export function buildGuideAndJsonExport() {
     visuals: {
       renderMode: 'opaque_4x4_bayer_cutout',
       centerDitherDensity: Number(state.centerDither.toFixed(2)),
-      coreDitherDensity: Number(state.coreDither.toFixed(2)),
+      centerGlow: Number(state.centerGlow.toFixed(2)),
       ditherPixelSize: state.ditherPixelSize,
       palette: pal,
       baseShape: state.shapeType
@@ -40,7 +40,7 @@ export function buildGuideAndJsonExport() {
 ## 1. 煙・ギザギザ多面体なしのクリーン3レイヤー構成（myWorld統一仕様）
 1. **外殻ドーム (\`BlastShell\`)**: 標準の Sphere に同梱の \`BotwReadableExplosionShell.shader\`（\`Queue=AlphaTest\`・\`ZWrite On\`・GPU Instancing ON）を割り当て。
    - \`MagicObjectFade.shader\` と同一のネイティブ1px 4×4 Bayer ディザで、中央面を \`_CenterDither = ${state.centerDither.toFixed(2)}\` の密度で抜きつつ、外周リムで実半径 \`${R.toFixed(2)}m\` をくっきり表示します。
-2. **真ん中コア炎球 (\`InnerCore\`)**: 滑らかな Sphere を子として置きます（最大で実半径の \`50%\` 前後）。大きさと位置はスクリプトが動かし、外殻より遅れて現れて先に消えます。コア用のシェーダーは含まないので、\`_Fade\` を持つディザのシェーダーを割り当ててください。
+2. **中心の閃光 (\`CenterFlash\`)**: 空の GameObject に MeshFilter（同梱の \`ExplosionFlash.asset\`）と MeshRenderer を付け、\`ExplosionFlash.shader\` のマテリアルを割り当てて、スクリプトの \`flashRenderer\` に設定します。伸び方と消え方はスクリプトが動かします。中央の光は外殻シェーダーに含まれます。
 3. **地面交差リング (\`GroundRing\`)**: 平面 Quad を \`y = +0.025\` に配置し、極細リング（幅 \`${state.groundLineWidth.toFixed(3)}m\`）を \`r_ground = sqrt(R² - H²)\`（現在 \`${rG.toFixed(2)}m\`）へスケーリング。消散も 4×4 Bayer 抜き。
 
 ## 2. 現在のパラメータ JSON

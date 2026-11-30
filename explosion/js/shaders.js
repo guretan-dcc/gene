@@ -32,6 +32,7 @@ export const BOTW_SHELL_FRAG = `
         uniform float uFlash;         // 起爆直後の白フラッシュ強度
         uniform float uCenterDither;  // 外殻中央面のディザ密度 (0.08〜0.88)
         uniform float uDitherScale;
+        uniform float uGlow;          // 中央の光の強さ
         uniform vec3 uLightDir;
 
         varying vec3 vWorldNormal;
@@ -43,6 +44,16 @@ export const BOTW_SHELL_FRAG = `
           if (vWorldPos.y < -0.005) discard;
           float remain = clamp(1.0 - uDissolve, 0.0, 1.0);
           if (remain <= 0.002) discard;
+
+          float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
+
+          // 奥の面は濃い色で、手前と点がずれるように抜く
+          if (!gl_FrontFacing) {
+            float backThr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0) + vec2(2.0, 2.0));
+            if (0.6 * remain < backThr) discard;
+            gl_FragColor = vec4(uCoreColor * 0.65, 1.0);
+            return;
+          }
 
           vec3 N = normalize(vWorldNormal);
           vec3 V = normalize(cameraPosition - vWorldPos);
@@ -56,7 +67,8 @@ export const BOTW_SHELL_FRAG = `
           float holdDensity = mix(uCenterDither, 0.99, clamp(rimSharp * 0.95 + rimGlow * 0.28, 0.0, 1.0));
           float mask = clamp(holdDensity * mix(remain, pow(remain, 0.72), rimSharp), 0.0, 1.0);
 
-          float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
+          float glow = smoothstep(0.72, 1.0, ndv) * uGlow;
+          mask = max(mask, glow * 0.9);
           if (mask - thr < 0.0) discard;
 
           float ndl = dot(N, L) * 0.5 + 0.5;
@@ -64,48 +76,13 @@ export const BOTW_SHELL_FRAG = `
           vec3 col = mix(body, uRimColor, clamp(rimSharp * 0.94 + rimGlow * 0.34, 0.0, 1.0));
           col = mix(col, vec3(1.0, 0.99, 0.94), clamp(uFlash * 0.65, 0.0, 0.7));
 
+          col = mix(col, vec3(1.0, 0.96, 0.97), glow);
+
           gl_FragColor = vec4(col, 1.0);
         }
       `;
 
-// B) 真ん中の炎球・幾何学コア用シェーダー（常時4x4 Bayer透明ディザで白さを弱める）
-export const CORE_FRAG = `
-        uniform vec3 uInnerColor;
-        uniform vec3 uOuterColor;
-        uniform float uOpacity;
-        uniform float uCoreDither;
-        uniform float uDitherScale;
-        varying vec3 vWorldNormal;
-        varying vec3 vWorldPos;
-
-        ${BAYER_GLSL}
-
-        void main() {
-          if (vWorldPos.y < 0.0) discard;
-
-          vec3 N = normalize(vWorldNormal);
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float ndv = clamp(dot(N, V), 0.0, 1.0);
-
-          // 中心部はしっかり密度を残し、縁側だけわずかに和らげる（薄すぎ防止）
-          float edgeSoft = mix(0.84, 1.0, smoothstep(0.05, 0.55, ndv));
-          float density = clamp(uOpacity * mix(0.55, 1.0, uCoreDither) * edgeSoft, 0.0, 1.0);
-          if (density <= 0.002) discard;
-
-          if (density < 0.995) {
-            // 外殻ドームのBayerドットと干渉しないよう位相をずらして綺麗に透けさせる
-            float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0) + vec2(2.0, 2.0));
-            if (density - thr < 0.0) discard;
-          }
-
-          // 白飛びを抑えつつ芯の明るさを確保
-          float innerMix = smoothstep(0.28, 0.75, ndv) * 0.72;
-          vec3 col = mix(uOuterColor, uInnerColor, innerMix);
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `;
-
-// C) 魔法オブジェクト＆破片用 2トーンセル＋4x4 Bayer Cutout シェーダー（半透明なし）
+// B) 魔法オブジェクト＆破片用 2トーンセル＋4x4 Bayer Cutout シェーダー（半透明なし）
 export const CEL_CLOUD_VERT = `
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
@@ -161,7 +138,7 @@ export const CEL_CLOUD_FRAG = `
         }
       `;
 
-// D) 極細でシャープな平面地面交差リング (y = 0.025, 完全不透明＋4x4 Bayer Cutout)
+// C) 極細でシャープな平面地面交差リング (y = 0.025, 完全不透明＋4x4 Bayer Cutout)
 export const GROUND_RING_VERT = `
         varying vec2 vUv;
         void main() {

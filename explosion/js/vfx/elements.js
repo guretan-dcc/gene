@@ -4,7 +4,6 @@ import { vfxRoot, LIGHT_DIR } from '../scene/stage.js';
 import {
   BOTW_SHELL_VERT,
   BOTW_SHELL_FRAG,
-  CORE_FRAG,
   CEL_CLOUD_VERT,
   CEL_CLOUD_FRAG,
   GROUND_RING_VERT,
@@ -52,25 +51,9 @@ export function createBotwShellMaterial(pal) {
       uDissolve: { value: 0.0 },
       uFlash: { value: 0.0 },
       uCenterDither: { value: state.centerDither },
+      uGlow: { value: 0.0 },
       uDitherScale: { value: getDitherScale() },
       uLightDir: { value: LIGHT_DIR }
-    },
-    side: THREE.FrontSide,
-    transparent: false,
-    depthWrite: true
-  });
-}
-
-export function createCoreMaterial(pal) {
-  return new THREE.ShaderMaterial({
-    vertexShader: BOTW_SHELL_VERT,
-    fragmentShader: CORE_FRAG,
-    uniforms: {
-      uInnerColor: { value: new THREE.Color(pal.coreInner) },
-      uOuterColor: { value: new THREE.Color(pal.coreOuter) },
-      uOpacity: { value: 1.0 },
-      uCoreDither: { value: state.coreDither },
-      uDitherScale: { value: getDitherScale() }
     },
     side: THREE.FrontSide,
     transparent: false,

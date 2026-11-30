@@ -8,7 +8,7 @@ using UnityEngine;
 using VRC.SDKBase;
 
 /// <summary>
-/// 1つの explosionRadius から外殻ドーム・滑らかな真ん中コア炎球・極細平面地面交差リング sqrt(R^2 - h^2)・
+/// 1つの explosionRadius から外殻ドーム・中心の閃光・極細平面地面交差リング sqrt(R^2 - h^2)・
 /// Physics.OverlapSphere 実判定を一括同期する UdonSharp コンポーネント。
 /// 煙・ギザギザ多面体なしのシンプルな完全4x4 Bayerディザ 3フェーズ制御。
 /// </summary>
@@ -20,15 +20,17 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
     [SerializeField] float holdDuration = ${state.holdDuration.toFixed(2)}f;
     [SerializeField] float dissolveDuration = ${state.dissolveDuration.toFixed(2)}f;
 
+    [SerializeField, Range(0f, 1f)] float centerGlow = ${state.centerGlow.toFixed(2)}f;
+
     [Header("レイヤー参照 (すべて 4x4 Bayer Cutout マテリアル)")]
     [SerializeField] MeshRenderer blastShellRenderer;
-    [SerializeField] MeshRenderer innerCoreRenderer;
+    [SerializeField] MeshRenderer flashRenderer;
     [SerializeField] MeshRenderer groundRingRenderer;
     [SerializeField] LayerMask groundLayerMask = ~0;
     [SerializeField] LayerMask damageTargetMask = ~0;
 
     MaterialPropertyBlock _shellProps;
-    MaterialPropertyBlock _coreProps;
+    MaterialPropertyBlock _flashProps;
     MaterialPropertyBlock _groundProps;
     bool _playing;
     float _elapsed;
@@ -36,11 +38,12 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
 
     static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
     static readonly int PropFlash = Shader.PropertyToID("_Flash");
+    static readonly int PropGlow = Shader.PropertyToID("_Glow");
     static readonly int PropFade = Shader.PropertyToID("_Fade");
 
     void Start() {
         _shellProps = new MaterialPropertyBlock();
-        _coreProps = new MaterialPropertyBlock();
+        _flashProps = new MaterialPropertyBlock();
         _groundProps = new MaterialPropertyBlock();
         SetVisualsActive(false);
     }
@@ -114,31 +117,35 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
         }
     }
 
-    // 中心の火球: 外殻より遅れて現れ、行き過ぎてから縮み、揺れながら少し上り、先に消える
-    void ApplyCore() {
-        if (innerCoreRenderer == null) return;
-        float delay = expandDuration * 0.45f;
-        float end = expandDuration + holdDuration + dissolveDuration * 0.5f;
-        float grow = Mathf.Min(expandDuration * 1.9f, (end - delay) * 0.6f);
-        bool visible = _elapsed >= delay && _elapsed < end;
-        innerCoreRenderer.gameObject.SetActive(visible);
+    // 中心の閃光: 光の筋が一気に伸びて消える。外殻の中央の光は停止中に弱まる
+    void ApplyFlash() {
+        float expand = Mathf.Max(0.001f, expandDuration);
+        float glow = 1f;
+        if (_elapsed >= expandDuration + holdDuration) {
+            float dp = (_elapsed - expandDuration - holdDuration) / Mathf.Max(0.001f, dissolveDuration);
+            glow = 0.3f * (1f - Mathf.Clamp01(dp * 2.5f));
+        } else if (_elapsed >= expand) {
+            glow = 1f - 0.7f * Mathf.Clamp01((_elapsed - expand) / Mathf.Max(0.001f, holdDuration));
+        }
+        if (blastShellRenderer != null) {
+            blastShellRenderer.GetPropertyBlock(_shellProps);
+            _shellProps.SetFloat(PropGlow, glow * centerGlow);
+            blastShellRenderer.SetPropertyBlock(_shellProps);
+        }
+
+        if (flashRenderer == null) return;
+        float duration = Mathf.Max(0.18f, expandDuration * 1.15f);
+        bool visible = _elapsed < duration;
+        flashRenderer.gameObject.SetActive(visible);
         if (!visible) return;
 
-        float g = Mathf.Clamp01((_elapsed - delay) / Mathf.Max(0.001f, grow));
-        float settle = Mathf.Clamp01((_elapsed - delay - grow) / Mathf.Max(0.001f, end - delay - grow));
-        float b = g - 1f;
-        float easeOutBack = 1f + 2.70158f * b * b * b + 1.70158f * b * b;
-        float size = explosionRadius * Mathf.Max(0.05f, easeOutBack * (1f - 0.45f * settle * settle));
-        float squash = Mathf.Sin((_elapsed - delay) * 11f) * 0.09f * (1f - 0.6f * settle);
-        float fadeStart = expandDuration + holdDuration * 0.55f;
-        float fade = 1f - Mathf.Clamp01((_elapsed - fadeStart) / Mathf.Max(0.001f, end - fadeStart));
-
-        Transform t = innerCoreRenderer.transform;
-        t.position = transform.position + Vector3.up * (explosionRadius * 0.12f * settle * (2f - settle));
-        t.localScale = new Vector3(size * (1f - squash * 0.5f), size * (1f + squash), size * (1f - squash * 0.5f));
-        innerCoreRenderer.GetPropertyBlock(_coreProps);
-        _coreProps.SetFloat(PropFade, fade);
-        innerCoreRenderer.SetPropertyBlock(_coreProps);
+        float p = Mathf.Clamp01(_elapsed / duration);
+        float u = 1f - Mathf.Clamp01(p / 0.45f);
+        flashRenderer.transform.position = transform.position;
+        flashRenderer.transform.localScale = Vector3.one * (explosionRadius * Mathf.Max(0.05f, 1f - u * u * u));
+        flashRenderer.GetPropertyBlock(_flashProps);
+        _flashProps.SetFloat(PropFade, 1f - Mathf.Clamp01((p - 0.35f) / 0.65f));
+        flashRenderer.SetPropertyBlock(_flashProps);
     }
 
     void ApplyState(float curRadius, float dissolve, float flash, float groundFade) {
@@ -149,7 +156,7 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
             _shellProps.SetFloat(PropFlash, flash);
             blastShellRenderer.SetPropertyBlock(_shellProps);
         }
-        ApplyCore();
+        ApplyFlash();
         if (groundRingRenderer != null && _groundRadius > 0.01f) {
             groundRingRenderer.GetPropertyBlock(_groundProps);
             _groundProps.SetFloat(PropFade, groundFade);
@@ -159,8 +166,8 @@ public class ReadableExplosionVFX : UdonSharpBehaviour {
 
     void SetVisualsActive(bool active) {
         if (blastShellRenderer != null) blastShellRenderer.gameObject.SetActive(active);
-        // 中心の火球は ApplyCore が時間に合わせて表示する
-        if (innerCoreRenderer != null && !active) innerCoreRenderer.gameObject.SetActive(false);
+        // 閃光は ApplyFlash が時間に合わせて表示する
+        if (flashRenderer != null && !active) flashRenderer.gameObject.SetActive(false);
         if (groundRingRenderer != null && !active) groundRingRenderer.gameObject.SetActive(false);
     }
 }

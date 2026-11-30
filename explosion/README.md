@@ -9,14 +9,14 @@
 | Space / P | 再生し直す / 一時停止 |
 | 下の帯をドラッグ | 好きな時刻を表示 |
 
-## 中心の火球の動き
+## 中心の表現
 
-外殻と同じ動きにならないように、別の時間割にしています(`js/vfx/core-motion.js`)。展開の途中で現れ、行き過ぎてから縮み、縦横に揺れながら少し上り、外殻より先に消えます。書き出す UdonSharp にも同じ式が入っています。
+動く球は置かず、起爆の瞬間に中心から光の筋を走らせ、外殻の中央を光らせます(`js/vfx/flash.js`)。外殻は奥の面も描いて奥行きを出します。書き出す UdonSharp とシェーダーにも同じ内容が入っています。
 
 ## Unityへの書き出し
 
-- `Assets/MyAssets/VFX/Explosion/` に、外殻のシェーダー・`ReadableExplosionVFX.cs`・手順(`Setup.md`)が入ります。
-- Prefab・マテリアル・中心と地面の輪のシェーダーは含みません。
+- `Assets/MyAssets/VFX/Explosion/` に、外殻と閃光のシェーダー・閃光のメッシュ・`ReadableExplosionVFX.cs`・手順(`Setup.md`)が入ります。
+- Prefab・マテリアル・地面の輪のシェーダーは含みません。
 
 ## 構成
 

@@ -1,13 +1,12 @@
-// 爆発: 外殻・中心の火球・地面の輪・破片
+// 爆発: 外殻・中心の閃光・地面の輪・破片
 import { state, getGroundRadius } from '../config.js';
 import { createRng, evalExpandScaleFactor, evalBounceY } from '../math.js';
 import { geoCache } from '../scene/stage.js';
-import { coreMotion } from './core-motion.js';
+import { flashMotion, glowAmount } from './flash.js';
 import {
   getDitherScale,
   addElement,
   createBotwShellMaterial,
-  createCoreMaterial,
   createCelCloudMaterial,
   createGroundRingMaterial
 } from './elements.js';
@@ -23,14 +22,21 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
   const rGround = getGroundRadius(R, origin.y);
 
   // [Layer: shell] 1) 外殻ブラストドーム（完全不透明＋ネイティブ1px 4x4 Bayerディザで実半径 R を明示）
+  // 奥の面も描いて、中身に奥行きを出す
+  const shellMaterial = createBotwShellMaterial(pal);
+  shellMaterial.side = THREE.DoubleSide;
   addElement(
     t0, t0 + shellTotal,
     geoCache.shellSphere,
-    createBotwShellMaterial(pal),
+    shellMaterial,
     (mesh, lt) => {
       mesh.position.copy(origin);
       mesh.material.uniforms.uCenterDither.value = state.centerDither;
       mesh.material.uniforms.uDitherScale.value = getDitherScale();
+      // 'core' の表示を切ると中央の光も消す
+      mesh.material.uniforms.uGlow.value = state.layers.core
+        ? state.centerGlow * glowAmount(lt, expandDur, holdDur, dissolveDur)
+        : 0;
       if (lt < expandDur) {
         const p = lt / Math.max(0.001, expandDur);
         mesh.scale.setScalar(R * evalExpandScaleFactor(p));
@@ -53,25 +59,25 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
     8
   );
 
-  // [Layer: core] 2) 真ん中の炎球。外殻とは別の時間割で動く(core-motion.js)
-  const coreMaxR = R * 0.50;
-  addElement(
-    t0, t0 + shellTotal,
-    geoCache.coreSphere,
-    createCoreMaterial(pal),
-    (mesh, lt) => {
-      const motion = coreMotion(lt, expandDur, holdDur, dissolveDur);
-      const size = coreMaxR * motion.size;
-      mesh.position.set(origin.x, origin.y + R * motion.rise, origin.z);
-      mesh.scale.set(size * (1 - motion.squash * 0.5), size * (1 + motion.squash), size * (1 - motion.squash * 0.5));
-      mesh.visible = motion.visible;
-      mesh.material.uniforms.uCoreDither.value = state.coreDither;
-      mesh.material.uniforms.uDitherScale.value = getDitherScale();
-      mesh.material.uniforms.uOpacity.value = motion.opacity;
-    },
-    'core',
-    5
-  );
+  // [Layer: core] 2) 中心から走る閃光の筋(flash.js)
+  const flash = flashMotion(0, expandDur);
+  if (flash.visible) {
+    addElement(
+      t0, t0 + shellTotal,
+      geoCache.flash,
+      createCelCloudMaterial('#ffffff', '#ffffff', '#000000', 0),
+      (mesh, lt) => {
+        const motion = flashMotion(lt, expandDur);
+        mesh.visible = motion.visible;
+        mesh.position.copy(origin);
+        mesh.scale.setScalar(R * motion.reach);
+        mesh.material.uniforms.uDitherScale.value = getDitherScale();
+        mesh.material.uniforms.uFade.value = motion.fade;
+      },
+      'core',
+      5
+    );
+  }
 
   // [Layer: ground] 3) 極細でシャープな平面地面交差リング (r_ground = sqrt(R^2 - H^2), 4x4 Bayer消散)
   if (rGround > 0.04) {

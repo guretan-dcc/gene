@@ -12,6 +12,7 @@ export function buildUnityShaderExport() {
         _CenterDither ("Center Bayer Dither Density", Range(0.05, 1.0)) = ${state.centerDither.toFixed(2)}
         _Dissolve ("Dissolve Progress (0 = Hold, 1 = Gone)", Range(0, 1)) = 0.0
         _Flash ("Initial Flash Boost", Range(0, 1)) = 0.0
+        _Glow ("Center Glow", Range(0, 1)) = 0.0
         _IntersectWidth ("Ground/Wall Depth Intersection Line", Range(0, 0.5)) = 0.055
     }
 
@@ -19,7 +20,7 @@ export function buildUnityShaderExport() {
         // 完全不透明カットアウト (アルファブレンド半透明なし・MagicObjectFade.shader 準拠)
         Tags { "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" "IgnoreProjector" = "True" }
         LOD 200
-        Cull Back
+        Cull Off
         ZWrite On
 
         Pass {
@@ -58,6 +59,7 @@ export function buildUnityShaderExport() {
                 UNITY_DEFINE_INSTANCED_PROP(float,  _CenterDither)
                 UNITY_DEFINE_INSTANCED_PROP(float,  _Dissolve)
                 UNITY_DEFINE_INSTANCED_PROP(float,  _Flash)
+                UNITY_DEFINE_INSTANCED_PROP(float,  _Glow)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             float _IntersectWidth;
@@ -85,7 +87,7 @@ export function buildUnityShaderExport() {
                 return o;
             }
 
-            fixed4 frag(v2f i) : SV_Target {
+            fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
 
@@ -97,6 +99,14 @@ export function buildUnityShaderExport() {
                 float centerDither = saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _CenterDither));
                 fixed3 rimCol      = UNITY_ACCESS_INSTANCED_PROP(Props, _RimColor).rgb;
                 fixed3 coreCol     = UNITY_ACCESS_INSTANCED_PROP(Props, _CoreColor).rgb;
+
+                // 奥の面は濃い色で、手前と点がずれるように抜く
+                if (facing < 0) {
+                    clip(0.6 * remain - GetDitherThreshold(i.pos.xy + float2(2.0, 2.0)));
+                    fixed4 back = fixed4(coreCol * 0.65, 1.0);
+                    UNITY_APPLY_FOG(i.fogCoord, back);
+                    return back;
+                }
 
                 float3 N = normalize(i.worldNrm);
                 float3 V = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
@@ -119,6 +129,8 @@ export function buildUnityShaderExport() {
                 float rimWeight = saturate(rimSharp * 0.94 + rimGlow * 0.24 + intersectGlow * 0.52);
                 float holdDensity = lerp(centerDither, 0.98, rimWeight);
                 float mask = saturate(holdDensity * lerp(remain, pow(remain, 0.72), rimSharp));
+                float glow = smoothstep(0.72, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
+                mask = max(mask, glow * 0.9);
                 clip(mask - GetDitherThreshold(i.pos.xy));
 
                 float ndl = dot(N, L) * 0.5 + 0.5;
@@ -126,8 +138,77 @@ export function buildUnityShaderExport() {
                 fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.92 + rimGlow * 0.32 + intersectGlow * 0.45));
                 col = lerp(col, fixed3(1.0, 0.99, 0.94), saturate(flash * 0.65));
 
+                col = lerp(col, fixed3(1.0, 0.96, 0.97), glow);
+
                 UNITY_APPLY_FOG(i.fogCoord, col);
                 return fixed4(col, 1.0);
+            }
+            ENDCG
+        }
+    }
+    FallBack Off
+}
+`;
+}
+
+// 中心の閃光のシェーダー
+export function buildFlashShaderExport() {
+  return `Shader "MyWorld/ExplosionCenterFlash" {
+    Properties {
+        _Color ("Flash Color", Color) = (1, 1, 1, 1)
+        _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
+    }
+
+    SubShader {
+        Tags { "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" "IgnoreProjector" = "True" }
+        Cull Off
+        ZWrite On
+
+        Pass {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "UnityCG.cginc"
+
+            struct appdata {
+                float4 vertex : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct v2f {
+                float4 pos : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            UNITY_INSTANCING_BUFFER_START(Props)
+                UNITY_DEFINE_INSTANCED_PROP(fixed4, _Color)
+                UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
+            UNITY_INSTANCING_BUFFER_END(Props)
+
+            float GetDitherThreshold(float2 screenPosition) {
+                float2 pixel = floor(screenPosition);
+                float2 low = fmod(pixel, 2.0);
+                float2 high = floor(fmod(pixel, 4.0) / 2.0);
+                float lowValue = 2.0 * low.x + 3.0 * low.y - 4.0 * low.x * low.y;
+                float highValue = 2.0 * high.x + 3.0 * high.y - 4.0 * high.x * high.y;
+                return (lowValue * 4.0 + highValue + 0.5) / 16.0;
+            }
+
+            v2f vert(appdata v) {
+                v2f o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.pos = UnityObjectToClipPos(v.vertex);
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target {
+                UNITY_SETUP_INSTANCE_ID(i);
+                clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - GetDitherThreshold(i.pos.xy));
+                return fixed4(UNITY_ACCESS_INSTANCED_PROP(Props, _Color).rgb, 1.0);
             }
             ENDCG
         }

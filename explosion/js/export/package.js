@@ -1,7 +1,9 @@
 // .unitypackage 書き出し: Assets/MyAssets/VFX/Explosion/ にシェーダー・UdonSharp・手順を入れる
 import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
-import { buildUnityShaderExport } from './shader.js';
+import { buildUnityShaderExport, buildFlashShaderExport } from './shader.js';
+import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
+import { flashMeshData } from '../vfx/flash.js';
 import { buildUdonSharpExport } from './udon.js';
 import { buildGuideAndJsonExport } from './guide.js';
 
@@ -9,7 +11,8 @@ const DIR = 'Assets/MyAssets/VFX/Explosion';
 const IMPORTERS = {
   shader: 'ShaderImporter:\n  externalObjects: {}\n  defaultTextures: []\n  nonModifiableTextures: []\n',
   cs: 'MonoImporter:\n  externalObjects: {}\n  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n',
-  md: 'TextScriptImporter:\n  externalObjects: {}\n'
+  md: 'TextScriptImporter:\n  externalObjects: {}\n',
+  asset: `NativeFormatImporter:\n  externalObjects: {}\n  mainObjectFileID: ${MESH_FILE_ID}\n`
 };
 
 function asset(file, text) {
@@ -20,8 +23,26 @@ function asset(file, text) {
   return { guid, pathname, meta, text };
 }
 
+// createMeshAsset が読む形(BufferGeometry と同じ読み出し方)にする
+function flashMesh() {
+  const data = flashMeshData();
+  const attribute = array => ({
+    count: array.length / 3,
+    getX: i => array[i * 3],
+    getY: i => array[i * 3 + 1],
+    getZ: i => array[i * 3 + 2]
+  });
+  return createMeshAsset('ExplosionFlash', [{
+    attributes: { position: attribute(data.positions), normal: attribute(data.normals), color: attribute(data.colors) },
+    index: { count: data.indices.length, getX: i => data.indices[i] },
+    dispose() {}
+  }]);
+}
+
 export const createAssets = () => [
   asset('BotwReadableExplosionShell.shader', buildUnityShaderExport()),
+  asset('ExplosionFlash.shader', buildFlashShaderExport()),
+  asset('ExplosionFlash.asset', flashMesh()),
   asset('ReadableExplosionVFX.cs', buildUdonSharpExport()),
   asset('Setup.md', buildGuideAndJsonExport())
 ];
