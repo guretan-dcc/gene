@@ -6,12 +6,12 @@ import { burstMotion, SPARK_SCALE, glowAmount, shellMotion } from './flash.js';
 import {
   getDitherScale,
   addElement,
-  createBotwShellMaterial,
+  createShellMaterial,
   createCelCloudMaterial,
   createRayMaterial
 } from './elements.js';
 
-export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
+export function buildExplosion(origin, R, t0, pal, opts) {
   opts = opts || {};
   const rng = createRng(state.seedCounter + Math.round(origin.x * 13 + origin.z * 29));
 
@@ -22,7 +22,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
 
   // [Layer: shell] 1) 外殻ブラストドーム（完全不透明＋ネイティブ1px 4x4 Bayerディザで実半径 R を明示）
   // 奥の面も描いて、中身に奥行きを出す
-  const shellMaterial = createBotwShellMaterial(pal);
+  const shellMaterial = createShellMaterial(pal);
   shellMaterial.side = THREE.DoubleSide;
   addElement(
     t0, t0 + shellTotal,

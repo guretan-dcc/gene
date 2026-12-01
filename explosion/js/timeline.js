@@ -3,7 +3,7 @@ import { state, getEffectMeta, getPalette, getEffectiveRadius, computeTimelineDu
 import { computeDummyHitPlan, evaluateDummiesAt } from './scene/dummies.js';
 import { syncHitboxAndGuides } from './scene/guides.js';
 import { timelineElements, clearTimelineElements } from './vfx/elements.js';
-import { buildCleanBotwExplosion } from './vfx/explosion.js';
+import { buildExplosion } from './vfx/explosion.js';
 import { buildMagicEffect } from './vfx/magic.js';
 import { buildTelegraphPhase, buildImplosionPhase, buildTimerPhase } from './vfx/phases.js';
 
@@ -26,7 +26,7 @@ function rebuildVfxScene() {
     else if (state.effectId === 'implosion_nova') buildImplosionPhase(origin, R, pre, pal);
     else if (state.effectId === 'magic_timer') buildTimerPhase(origin, R, pre, pal);
 
-    buildCleanBotwExplosion(origin, R, pre, pal, {
+    buildExplosion(origin, R, pre, pal, {
       hasDebris: !!meta.hasDebris
     });
   } else {

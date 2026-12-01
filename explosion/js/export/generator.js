@@ -63,7 +63,7 @@ namespace MyWorld.Vfx.Editor {
 
         [MenuItem("Tools/MyWorld/爆発VFX生成")]
         public static void Generate() {
-            Shader shellShader = Shader.Find("MyWorld/BotwReadableExplosionShell");
+            Shader shellShader = Shader.Find("MyWorld/ExplosionShell");
             Shader flashShader = Shader.Find("MyWorld/ExplosionCenterFlash");
             Mesh shell = LoadMesh("ExplosionShell");
             Mesh rays = LoadMesh("ExplosionRays");

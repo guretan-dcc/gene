@@ -6,7 +6,7 @@ export function buildUnityShaderExport() {
   const pal = getPalette();
   const cRim = new THREE.Color(pal.rim);
   const cCore = new THREE.Color(pal.shellCore);
-  return `Shader "MyWorld/BotwReadableExplosionShell" {
+  return `Shader "MyWorld/ExplosionShell" {
     Properties {
         _RimColor ("Crisp Fresnel Rim Color", Color) = (${cRim.r.toFixed(3)}, ${cRim.g.toFixed(3)}, ${cRim.b.toFixed(3)}, 1)
         _CoreColor ("Shell Body Color", Color) = (${cCore.r.toFixed(3)}, ${cCore.g.toFixed(3)}, ${cCore.b.toFixed(3)}, 1)

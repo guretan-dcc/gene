@@ -11,10 +11,10 @@ const BAYER_GLSL = `
         }
       `;
 
-// A) ブレワイ風外殻ブラストドーム（完全不透明＋4x4 Bayerディザ Cutout・半透明なし）
+// A) 外殻ブラストドーム（完全不透明＋4x4 Bayerディザ Cutout・半透明なし）
 // 中央面は uCenterDither の密度でドット抜きして内側コアを透かし、
 // 外周フレネルリムはくっきり不透明寄りに維持。消散フェーズでそのままドット抜き消滅する
-export const BOTW_SHELL_VERT = `
+export const SHELL_VERT = `
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
         varying float vRadius;
@@ -27,7 +27,7 @@ export const BOTW_SHELL_VERT = `
         }
       `;
 
-export const BOTW_SHELL_FRAG = `
+export const SHELL_FRAG = `
         uniform vec3 uRimColor;
         uniform vec3 uCoreColor;
         uniform float uDissolve;      // 0.0 = EXPAND/HOLD, 0.0 -> 1.0 = DISSOLVE消散

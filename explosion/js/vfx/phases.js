@@ -2,7 +2,7 @@
 import { state, getGroundRadius } from '../config.js';
 import { createRng, easeOutCubic, easeInQuad } from '../math.js';
 import { geoCache } from '../scene/stage.js';
-import { addElement, createBotwShellMaterial, createCelCloudMaterial, createGroundRingMaterial } from './elements.js';
+import { addElement, createShellMaterial, createCelCloudMaterial, createGroundRingMaterial } from './elements.js';
 
 // 予兆チャージ (0.85s)
 export function buildTelegraphPhase(origin, R, preDur, pal) {
@@ -47,7 +47,7 @@ export function buildImplosionPhase(origin, R, preDur, pal) {
   addElement(
     0, preDur,
     geoCache.shellSphere,
-    createBotwShellMaterial(pal),
+    createShellMaterial(pal),
     (mesh, lt, p) => {
       mesh.material.uniforms.uLineWidth.value = state.layers.ground ? state.groundLineWidth : 0;
       mesh.position.copy(origin);

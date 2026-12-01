@@ -2,8 +2,8 @@
 import { state } from '../config.js';
 import { vfxRoot, LIGHT_DIR } from '../scene/stage.js';
 import {
-  BOTW_SHELL_VERT,
-  BOTW_SHELL_FRAG,
+  SHELL_VERT,
+  SHELL_FRAG,
   CEL_CLOUD_VERT,
   CEL_CLOUD_FRAG,
   GROUND_RING_VERT,
@@ -43,10 +43,10 @@ export function addElement(startTime, endTime, geo, mat, evaluateFn, layerKey, r
   return mesh;
 }
 
-export function createBotwShellMaterial(pal) {
+export function createShellMaterial(pal) {
   return new THREE.ShaderMaterial({
-    vertexShader: BOTW_SHELL_VERT,
-    fragmentShader: BOTW_SHELL_FRAG,
+    vertexShader: SHELL_VERT,
+    fragmentShader: SHELL_FRAG,
     uniforms: {
       uRimColor: { value: new THREE.Color(pal.rim) },
       uCoreColor: { value: new THREE.Color(pal.shellCore) },

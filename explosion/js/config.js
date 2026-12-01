@@ -2,13 +2,13 @@
 
 export const TEMPO_PRESETS = {
   heavy:   { name: 'ゆったり重厚 (標準)', expand: 0.26, hold: 0.46, dissolve: 0.76 },
-  botw:    { name: 'ブレワイ標準',        expand: 0.16, hold: 0.28, dissolve: 0.48 },
+  standard: { name: '標準',             expand: 0.16, hold: 0.28, dissolve: 0.48 },
   inspect: { name: '超じっくり確認',      expand: 0.45, hold: 0.90, dissolve: 1.20 }
 };
 
-// 濁りのない明るく洗練された BotW 調パレット（黒茶色は一切使わない）
+// 濁りのない明るく洗練された パレット（黒茶色は一切使わない）
 const PALETTES = {
-  botw_fire: {
+  fire: {
     rim: '#fff9c4',        // 明るいイエローホワイト外周リム
     shellCore: '#ff8a1f',  // 温かく透き通ったオレンジ内面
     coreInner: '#fffef0',  // 内側コアのクリーム白
@@ -22,7 +22,7 @@ const PALETTES = {
     debrisA: '#ffffff',
     debrisB: '#fdba74'
   },
-  sheikah_cyan: {
+  cyan_bomb: {
     rim: '#e6ffff',
     shellCore: '#14d4f4',
     coreInner: '#f0fdff',
@@ -96,11 +96,11 @@ const PALETTES = {
 
 export const EFFECTS = {
   // 爆発6種（射出系なし）
-  botw_standard:   { title: 'ブレワイ標準爆発',       isExplosion: true,  palette: 'botw_fire',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
-  sheikah_cyan:    { title: 'シーカー爆弾',           isExplosion: true,  palette: 'sheikah_cyan', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
+  standard:        { title: '標準爆発',               isExplosion: true,  palette: 'implosion',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
+  cyan_bomb:    { title: '水色の爆弾',             isExplosion: true,  palette: 'cyan_bomb', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
   telegraph_blast: { title: '予兆チャージ爆発',       isExplosion: true,  palette: 'crimson',      preDelay: 0.85, preLabel: '予兆', radiusScale: 1.0 },
-  aerial_blast:    { title: '空中起爆 (H=2.2m)',      isExplosion: true,  palette: 'sheikah_cyan', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, forceHeight: 2.2 },
-  shatter_dome:    { title: 'ローポリ破片ポップ',     isExplosion: true,  palette: 'botw_fire',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, hasDebris: true },
+  aerial_blast:    { title: '空中起爆 (H=2.2m)',      isExplosion: true,  palette: 'cyan_bomb', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, forceHeight: 2.2 },
+  shatter_dome:    { title: 'ローポリ破片ポップ',     isExplosion: true,  palette: 'fire',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, hasDebris: true },
   implosion_nova:  { title: '収束インプロージョン',   isExplosion: true,  palette: 'implosion',    preDelay: 0.45, preLabel: '吸引', radiusScale: 1.0 },
   // myWorld 自機魔法7種（射出系なし）
   magic_cast_tap:  { title: '詠唱タップ',             isExplosion: false, palette: 'magic_cyan',   magicDuration: 2.5 },
@@ -113,7 +113,7 @@ export const EFFECTS = {
 };
 
 export const state = {
-  effectId: 'botw_standard',
+  effectId: 'standard',
   tempoPreset: 'heavy',
   expandDuration: 0.26,
   holdDuration: 0.46,
@@ -147,8 +147,8 @@ export const state = {
 
 // 決定論的PRNG（スクラブで前後移動しても完全に同じ形状を再現）
 
-export function getEffectMeta() { return EFFECTS[state.effectId] || EFFECTS.botw_standard; }
-export function getPalette() { return PALETTES[getEffectMeta().palette] || PALETTES.botw_fire; }
+export function getEffectMeta() { return EFFECTS[state.effectId] || EFFECTS.standard; }
+export function getPalette() { return PALETTES[getEffectMeta().palette] || PALETTES.fire; }
 export function getEffectiveRadius() { return state.radius * (getEffectMeta().radiusScale || 1.0); }
 export function getGroundRadius(R, h) {
   if (h < 0 || h >= R) return 0;

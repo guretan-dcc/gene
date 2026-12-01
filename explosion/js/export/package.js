@@ -41,7 +41,7 @@ function meshAsset(name, data) {
 }
 
 export const createAssets = () => [
-  asset('BotwReadableExplosionShell.shader', buildUnityShaderExport()),
+  asset('ExplosionShell.shader', buildUnityShaderExport()),
   asset('ExplosionFlash.shader', buildFlashShaderExport()),
   asset('ExplosionRays.asset', meshAsset('ExplosionRays', rayMeshData())),
   asset('ExplosionGroundRays.asset', meshAsset('ExplosionGroundRays', groundRayMeshData())),
