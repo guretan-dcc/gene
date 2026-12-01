@@ -66,7 +66,7 @@ const PALETTES = {
   },
   violet: {
     rim: '#fdf9ff',
-    shellCore: '#a855f7',
+    shellCore: '#c18cfa',
     coreInner: '#faf5ff',
     coreOuter: '#c084fc',
     groundEdge: '#e9d5ff',
