@@ -17,7 +17,9 @@ const BAYER_GLSL = `
 export const BOTW_SHELL_VERT = `
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying float vRadius;
         void main() {
+          vRadius = length(modelMatrix[0].xyz);
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -38,6 +40,7 @@ export const BOTW_SHELL_FRAG = `
 
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying float vRadius;
 
         ${BAYER_GLSL}
 
@@ -48,18 +51,20 @@ export const BOTW_SHELL_FRAG = `
 
           float thr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0));
 
-          // 地面との交わりの線(奥の面にも描いて輪にする)
-          if (vWorldPos.y < uLineWidth) {
-            if (pow(remain, 0.72) < thr) discard;
-            gl_FragColor = vec4(uRimColor, 1.0);
-            return;
-          }
-
           // 奥の面は濃い色で、手前と点がずれるように抜く
           if (!gl_FrontFacing) {
             float backThr = GetDitherThreshold(gl_FragCoord.xy / max(uDitherScale, 1.0) + vec2(2.0, 2.0));
-            if (0.6 * remain < backThr) discard;
+            // 地面に近いほど薄くして、地面との境目が出ないようにする
+            float soft = smoothstep(0.0, vRadius * 0.55, vWorldPos.y);
+            if (0.6 * remain * soft < backThr) discard;
             gl_FragColor = vec4(uCoreColor * 0.65, 1.0);
+            return;
+          }
+
+          // 地面との交わりの線(手前の面だけ。奥の面には境界を描かない)
+          if (vWorldPos.y < uLineWidth) {
+            if (pow(remain, 0.72) < thr) discard;
+            gl_FragColor = vec4(uRimColor, 1.0);
             return;
           }
 

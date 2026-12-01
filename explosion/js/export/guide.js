@@ -27,7 +27,7 @@ export function buildGuideAndJsonExport() {
 3. 編集中は、Prefab を置いたオブジェクトを選んで、Scene 画面の Particle Effect の Restart で確認します。
 
 - 閃光は、爆心から \`${state.height.toFixed(2)}m\` より下を表示しません。爆心の高さを変えるときは \`Explosion_Flash\` マテリアルの \`_GroundDistance\` を合わせます。
-- 地面や壁と交わる線は、カメラの深度テクスチャが必要です。VRChat ではワールドに影ありの Directional Light などを置いてください。
+- 地面や壁と交わる線と、奥の面を地面の近くで薄くする表現は、カメラの深度テクスチャが必要です。VRChat ではワールドに影ありの Directional Light などを置いてください。
 - 当たり判定とスクリプトはありません。以前書き出した \`ReadableExplosionVFX.cs\` は不要なので削除できます。
 
 ## 書き出し時の設定

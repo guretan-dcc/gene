@@ -38,6 +38,7 @@ export function buildUnityShaderExport() {
             struct appdata {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float4 centerSize : TEXCOORD1;   // xyz = 爆心
                 float4 custom : TEXCOORD2;   // x = 消え具合, y = 起爆の白さ, z = 中央の光
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -48,7 +49,7 @@ export function buildUnityShaderExport() {
                 float3 worldPos  : TEXCOORD1;
                 float4 screenPos : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
-                float3 anim      : TEXCOORD4;
+                float4 anim      : TEXCOORD4;   // xyz = Custom Data, w = 球の半径
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -75,7 +76,8 @@ export function buildUnityShaderExport() {
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.worldNrm = UnityObjectToWorldNormal(v.normal);
                 o.screenPos = ComputeScreenPos(o.pos);
-                o.anim = v.custom.xyz;
+                float3 center = mul(unity_ObjectToWorld, float4(v.centerSize.xyz, 1.0)).xyz;
+                o.anim = float4(v.custom.xyz, distance(o.worldPos, center));
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -94,7 +96,18 @@ export function buildUnityShaderExport() {
                 float3 N = normalize(i.worldNrm);
                 float3 V = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
 
-                // 地面・壁との交わりの線(カメラの深度テクスチャが必要)。奥の面にも描いて輪にする
+                // 奥の面は濃い色で、手前と点がずれるように抜く
+                if (dot(N, V) < 0) {
+                    // 地面や壁に近いほど薄くして、境目が出ないようにする(カメラの深度テクスチャが必要)
+                    float behind = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos)));
+                    float soft = smoothstep(0.0, max(0.001, i.anim.w * 0.55), behind - i.screenPos.w);
+                    clip(0.6 * remain * soft - GetDitherThreshold(i.pos.xy + float2(2.0, 2.0)));
+                    fixed4 back = fixed4(coreCol * 0.65, 1.0);
+                    UNITY_APPLY_FOG(i.fogCoord, back);
+                    return back;
+                }
+
+                // 地面・壁との交わりの線(カメラの深度テクスチャが必要)。手前の面だけ。奥の面には境界を描かない
                 if (_LineWidth > 0.001) {
                     float sceneDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos)));
                     if (abs(sceneDepth - i.screenPos.w) < _LineWidth) {
@@ -103,14 +116,6 @@ export function buildUnityShaderExport() {
                         UNITY_APPLY_FOG(i.fogCoord, lineCol);
                         return lineCol;
                     }
-                }
-
-                // 奥の面は濃い色で、手前と点がずれるように抜く
-                if (dot(N, V) < 0) {
-                    clip(0.6 * remain - GetDitherThreshold(i.pos.xy + float2(2.0, 2.0)));
-                    fixed4 back = fixed4(coreCol * 0.65, 1.0);
-                    UNITY_APPLY_FOG(i.fogCoord, back);
-                    return back;
                 }
 
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
