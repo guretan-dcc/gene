@@ -62,9 +62,10 @@ export const BOTW_SHELL_FRAG = `
           }
 
           // 地面との交わりの線(手前の面だけ。奥の面には境界を描かない)
+          // 点を抜くと点線に見えるので、実線のまま色を本体寄りにして薄く見せる
           if (vWorldPos.y < uLineWidth) {
             if (pow(remain, 0.72) < thr) discard;
-            gl_FragColor = vec4(uRimColor, 1.0);
+            gl_FragColor = vec4(mix(uCoreColor, uRimColor, 0.4), 1.0);
             return;
           }
 

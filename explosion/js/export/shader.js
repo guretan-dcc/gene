@@ -110,9 +110,10 @@ export function buildUnityShaderExport() {
                 // 地面・壁との交わりの線(カメラの深度テクスチャが必要)。手前の面だけ。奥の面には境界を描かない
                 if (_LineWidth > 0.001) {
                     float sceneDepth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screenPos)));
+                    // 点を抜くと点線に見えるので、実線のまま色を本体寄りにして薄く見せる
                     if (abs(sceneDepth - i.screenPos.w) < _LineWidth) {
                         clip(pow(remain, 0.72) - GetDitherThreshold(i.pos.xy));
-                        fixed4 lineCol = fixed4(rimCol, 1.0);
+                        fixed4 lineCol = fixed4(lerp(coreCol, rimCol, 0.4), 1.0);
                         UNITY_APPLY_FOG(i.fogCoord, lineCol);
                         return lineCol;
                     }
