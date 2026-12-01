@@ -64,6 +64,20 @@ const PALETTES = {
     debrisA: '#ffffff',
     debrisB: '#d8b4fe'
   },
+  violet: {
+    rim: '#fdf9ff',
+    shellCore: '#a855f7',
+    coreInner: '#faf5ff',
+    coreOuter: '#c084fc',
+    groundEdge: '#e9d5ff',
+    groundFill: '#9333ea',
+    smokeLit: '#f5f3ff',
+    smokeShade: '#d8b4fe',
+    smokeCoolLit: '#f1f5f9',
+    smokeCoolShade: '#cbd5e1',
+    debrisA: '#ffffff',
+    debrisB: '#d8b4fe'
+  },
   magic_cyan: {
     rim: '#e0f2fe',
     shellCore: '#38bdf8',
@@ -96,10 +110,10 @@ const PALETTES = {
 
 export const EFFECTS = {
   // 爆発6種（射出系なし）
-  standard:        { title: '標準爆発',               isExplosion: true,  palette: 'implosion',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
-  cyan_bomb:    { title: '水色の爆弾',             isExplosion: true,  palette: 'cyan_bomb', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
+  standard:        { title: '標準爆発',               isExplosion: true,  palette: 'violet',       preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
+  cyan_bomb:       { title: '水色の爆弾',             isExplosion: true,  palette: 'cyan_bomb',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0 },
   telegraph_blast: { title: '予兆チャージ爆発',       isExplosion: true,  palette: 'crimson',      preDelay: 0.85, preLabel: '予兆', radiusScale: 1.0 },
-  aerial_blast:    { title: '空中起爆 (H=2.2m)',      isExplosion: true,  palette: 'cyan_bomb', preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, forceHeight: 2.2 },
+  aerial_blast:    { title: '空中起爆 (H=2.2m)',      isExplosion: true,  palette: 'cyan_bomb',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, forceHeight: 2.2 },
   shatter_dome:    { title: 'ローポリ破片ポップ',     isExplosion: true,  palette: 'fire',    preDelay: 0.0,  preLabel: '',     radiusScale: 1.0, hasDebris: true },
   implosion_nova:  { title: '収束インプロージョン',   isExplosion: true,  palette: 'implosion',    preDelay: 0.45, preLabel: '吸引', radiusScale: 1.0 },
   // myWorld 自機魔法7種（射出系なし）
