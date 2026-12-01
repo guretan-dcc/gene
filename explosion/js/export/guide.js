@@ -1,51 +1,39 @@
-// セットアップ手順と設定値
-import { state, getEffectMeta, getPalette, getEffectiveRadius, getGroundRadius } from '../config.js';
+// 使い方と設定値
+import { state, getEffectMeta, getPalette, getEffectiveRadius } from '../config.js';
 
 export function buildGuideAndJsonExport() {
   const meta = getEffectMeta();
-  const pal = getPalette();
-  const R = getEffectiveRadius();
-  const rG = getGroundRadius(R, state.height);
-
-  const jsonObj = {
-    tool: 'Magic Explosion & VFX Studio (Pure 1px Bayer Dither × myWorld)',
-    exportedAt: new Date().toISOString(),
-    effect: { id: state.effectId, title: meta.title, isExplosion: meta.isExplosion },
+  const settings = {
+    effect: { id: state.effectId, title: meta.title },
     timingSec: {
       tempoPreset: state.tempoPreset,
-      preDelay: meta.preDelay || 0,
       expandDuration: Number(state.expandDuration.toFixed(2)),
       holdDuration: Number(state.holdDuration.toFixed(2)),
-      dissolveDuration: Number(state.dissolveDuration.toFixed(2)),
-      totalDuration: Number(state.totalDuration.toFixed(2))
+      dissolveDuration: Number(state.dissolveDuration.toFixed(2))
     },
     spatialMeters: {
-      explosionRadiusR: Number(R.toFixed(2)),
-      detonationHeightH: Number(state.height.toFixed(2)),
-      groundIntersectionRadius: Number(rG.toFixed(2)),
-      groundLineWidthMeters: Number(state.groundLineWidth.toFixed(3))
+      explosionRadius: Number(getEffectiveRadius().toFixed(2)),
+      heightAboveGround: Number(state.height.toFixed(2)),
+      groundLineWidth: Number(state.groundLineWidth.toFixed(3))
     },
-    layers: { ...state.layers },
-    visuals: {
-      renderMode: 'opaque_4x4_bayer_cutout',
-      centerDitherDensity: Number(state.centerDither.toFixed(2)),
-      centerGlow: Number(state.centerGlow.toFixed(2)),
-      ditherPixelSize: state.ditherPixelSize,
-      palette: pal,
-      baseShape: state.shapeType
-    }
+    centerDither: Number(state.centerDither.toFixed(2)),
+    centerGlow: Number(state.centerGlow.toFixed(2)),
+    palette: getPalette()
   };
-  return `# Unity / VRChat セットアップ手順 (純正1px 4×4 Bayerディザ・3レイヤー構成)
+  return `# 爆発エフェクトの使い方
 
-## 1. 煙・ギザギザ多面体なしのクリーン3レイヤー構成（myWorld統一仕様）
-1. **外殻ドーム (\`BlastShell\`)**: 標準の Sphere に同梱の \`BotwReadableExplosionShell.shader\`（\`Queue=AlphaTest\`・\`ZWrite On\`・GPU Instancing ON）を割り当て。
-   - \`MagicObjectFade.shader\` と同一のネイティブ1px 4×4 Bayer ディザで、中央面を \`_CenterDither = ${state.centerDither.toFixed(2)}\` の密度で抜きつつ、外周リムで実半径 \`${R.toFixed(2)}m\` をくっきり表示します。
-2. **閃光 (\`Rays\` / \`GroundRays\` / \`Sparks\`)**: 空の GameObject を3つ作って MeshFilter と MeshRenderer を付け、メッシュにそれぞれ同梱の \`ExplosionRays.asset\`・\`ExplosionGroundRays.asset\`・\`ExplosionSparks.asset\`、マテリアルに \`ExplosionFlash.shader\` のもの（共通で1つ）を割り当てて、スクリプトの \`rayRenderer\`・\`groundRayRenderer\`・\`sparkRenderer\` に設定します。中心はどれも爆心です（\`GroundRays\` は水平方向の筋）。動き・消え方・地面より下を隠す高さはスクリプトが制御します。中央の光は外殻シェーダーに含まれます。
-3. **地面との交わりの線**: 別のオブジェクトは不要です。外殻シェーダーが地面や壁と交わる部分に線（太さ \`_LineWidth = ${state.groundLineWidth.toFixed(3)}\`）を描き、凹凸にも沿います。カメラの深度テクスチャが必要なため、VRChat ではワールドに影ありの Directional Light などを置いてください。
+1. Unity の上のメニュー \`Tools > MyWorld > 爆発VFX生成\` を実行します。\`ExplosionVFX.prefab\` ができます。
+2. Prefab をシーンに置きます。置いた位置が爆心です。再生を始めると1回だけ再生されます。
+3. 編集中は、Prefab を置いたオブジェクトを選んで、Scene 画面の Particle Effect の Restart で確認します。
 
-## 2. 現在のパラメータ JSON
+- 閃光は、爆心から \`${state.height.toFixed(2)}m\` より下を表示しません。爆心の高さを変えるときは \`Explosion_Flash\` マテリアルの \`_GroundDistance\` を合わせます。
+- 地面や壁と交わる線は、カメラの深度テクスチャが必要です。VRChat ではワールドに影ありの Directional Light などを置いてください。
+- 当たり判定とスクリプトはありません。以前書き出した \`ReadableExplosionVFX.cs\` は不要なので削除できます。
+
+## 書き出し時の設定
+
 \`\`\`json
-${JSON.stringify(jsonObj, null, 2)}
+${JSON.stringify(settings, null, 2)}
 \`\`\`
 `;
 }

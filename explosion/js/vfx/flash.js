@@ -1,6 +1,6 @@
 // 起爆の閃光: 全方向と水平の長い光の筋、飛び散る火花、外殻の中央の淡い光。
-// 動きは Unity の書き出し(export/udon.js)と同じ式なので、変えるときは両方直す。
-import { createRng, clamp01 } from '../math.js';
+// 時間変化の式は Unity の書き出し(export/generator.js)でもそのまま使う。
+import { createRng, clamp01, evalExpandScaleFactor } from '../math.js';
 
 const RAYS = 10;
 const GROUND_RAYS = 5;
@@ -106,4 +106,18 @@ export const SPARK_SCALE = 1.5;
 // 外殻の中央の光(0〜1): 起爆直後だけ出て消える。閃光はホールドの長さに左右されない
 export function glowAmount(lt, expand) {
   return 1 - clamp01((lt - expand * 0.5) / Math.max(0.001, expand * 1.12));
+}
+
+// 外殻: 一瞬で広がり、少し止まって、ディザで消える。scale は爆破半径を 1 とした大きさ
+export function shellMotion(lt, expand, hold, dissolve) {
+  if (lt < expand) {
+    const p = lt / Math.max(0.001, expand);
+    return { scale: evalExpandScaleFactor(p), dissolve: 0, flash: Math.pow(1 - p, 1.6) };
+  }
+  if (lt < expand + hold) {
+    const hp = (lt - expand) / Math.max(0.001, hold);
+    return { scale: 1 + Math.sin(hp * Math.PI * 2) * 0.01, dissolve: 0, flash: 0.05 * (1 - hp) };
+  }
+  const dp = clamp01((lt - expand - hold) / Math.max(0.001, dissolve));
+  return { scale: 1 + dp * 0.02, dissolve: dp, flash: 0 };
 }

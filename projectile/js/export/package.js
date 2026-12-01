@@ -1,9 +1,8 @@
-// .unitypackage 書き出し: Assets/MyWorld_MagicLaunchVFX/ にシェーダー・エディタースクリプト・UdonSharp を入れる
+// .unitypackage 書き出し: Assets/MyWorld_MagicLaunchVFX/ にシェーダーと Prefab 生成スクリプトを入れる
 import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
 import { buildShader } from './shader.js';
 import { buildGenerator } from './generator.js';
-import { buildPlayer } from './udon.js';
 
 const DIR = 'Assets/MyWorld_MagicLaunchVFX';
 const IMPORTERS = {
@@ -21,8 +20,7 @@ function asset(file, text) {
 
 export const createAssets = () => [
   asset('MyWorld_MagicLaunchDither.shader', buildShader()),
-  asset('Editor/MagicLaunchVfxPrefabGenerator.cs', buildGenerator()),
-  asset('MagicLaunchVfxPlayer.cs', buildPlayer())
+  asset('Editor/MagicLaunchVfxPrefabGenerator.cs', buildGenerator())
 ];
 
 export async function downloadPackage() {

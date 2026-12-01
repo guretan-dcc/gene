@@ -1,8 +1,8 @@
 // 爆発: 外殻・中心の閃光・地面の輪・破片
 import { state } from '../config.js';
-import { createRng, evalExpandScaleFactor, evalBounceY } from '../math.js';
+import { createRng, evalBounceY } from '../math.js';
 import { geoCache } from '../scene/stage.js';
-import { burstMotion, SPARK_SCALE, glowAmount } from './flash.js';
+import { burstMotion, SPARK_SCALE, glowAmount, shellMotion } from './flash.js';
 import {
   getDitherScale,
   addElement,
@@ -37,23 +37,10 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.material.uniforms.uGlow.value = state.layers.core
         ? state.centerGlow * glowAmount(lt, expandDur)
         : 0;
-      if (lt < expandDur) {
-        const p = lt / Math.max(0.001, expandDur);
-        mesh.scale.setScalar(R * evalExpandScaleFactor(p));
-        mesh.material.uniforms.uDissolve.value = 0.0;
-        mesh.material.uniforms.uFlash.value = Math.pow(1.0 - p, 1.6);
-      } else if (lt < expandDur + holdDur) {
-        const hp = (lt - expandDur) / Math.max(0.001, holdDur);
-        const pulse = 1.0 + Math.sin(hp * Math.PI * 2.0) * 0.01;
-        mesh.scale.setScalar(R * pulse);
-        mesh.material.uniforms.uDissolve.value = 0.0;
-        mesh.material.uniforms.uFlash.value = 0.05 * (1.0 - hp);
-      } else {
-        const dp = Math.min(1, (lt - expandDur - holdDur) / Math.max(0.001, dissolveDur));
-        mesh.scale.setScalar(R * (1.0 + dp * 0.02));
-        mesh.material.uniforms.uDissolve.value = dp;
-        mesh.material.uniforms.uFlash.value = 0.0;
-      }
+      const shell = shellMotion(lt, expandDur, holdDur, dissolveDur);
+      mesh.scale.setScalar(R * shell.scale);
+      mesh.material.uniforms.uDissolve.value = shell.dissolve;
+      mesh.material.uniforms.uFlash.value = shell.flash;
     },
     'shell',
     8

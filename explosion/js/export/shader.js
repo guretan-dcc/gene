@@ -1,4 +1,5 @@
-// 外殻のシェーダー(Built-in RP)
+// 外殻と閃光のシェーダー(Built-in RP)。Particle System のメッシュ描画専用で、
+// 時間で変わる値と中心は頂点ストリーム(generator.js の Streams)から受け取る
 import { state, getPalette } from '../config.js';
 
 export function buildUnityShaderExport() {
@@ -10,9 +11,6 @@ export function buildUnityShaderExport() {
         _RimColor ("Crisp Fresnel Rim Color", Color) = (${cRim.r.toFixed(3)}, ${cRim.g.toFixed(3)}, ${cRim.b.toFixed(3)}, 1)
         _CoreColor ("Shell Body Color", Color) = (${cCore.r.toFixed(3)}, ${cCore.g.toFixed(3)}, ${cCore.b.toFixed(3)}, 1)
         _CenterDither ("Center Bayer Dither Density", Range(0.05, 1.0)) = ${state.centerDither.toFixed(2)}
-        _Dissolve ("Dissolve Progress (0 = Hold, 1 = Gone)", Range(0, 1)) = 0.0
-        _Flash ("Initial Flash Boost", Range(0, 1)) = 0.0
-        _Glow ("Center Glow", Range(0, 1)) = 0.0
         _LineWidth ("Ground/Wall Intersection Line Width (m)", Range(0, 0.3)) = ${state.groundLineWidth.toFixed(3)}
     }
 
@@ -40,6 +38,7 @@ export function buildUnityShaderExport() {
             struct appdata {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float4 custom : TEXCOORD2;   // x = 消え具合, y = 起爆の白さ, z = 中央の光
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -49,19 +48,13 @@ export function buildUnityShaderExport() {
                 float3 worldPos  : TEXCOORD1;
                 float4 screenPos : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
-                UNITY_VERTEX_INPUT_INSTANCE_ID
+                float3 anim      : TEXCOORD4;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            UNITY_INSTANCING_BUFFER_START(Props)
-                UNITY_DEFINE_INSTANCED_PROP(fixed4, _RimColor)
-                UNITY_DEFINE_INSTANCED_PROP(fixed4, _CoreColor)
-                UNITY_DEFINE_INSTANCED_PROP(float,  _CenterDither)
-                UNITY_DEFINE_INSTANCED_PROP(float,  _Dissolve)
-                UNITY_DEFINE_INSTANCED_PROP(float,  _Flash)
-                UNITY_DEFINE_INSTANCED_PROP(float,  _Glow)
-            UNITY_INSTANCING_BUFFER_END(Props)
-
+            fixed4 _RimColor;
+            fixed4 _CoreColor;
+            float _CenterDither;
             float _LineWidth;
 
             // myWorld MagicObjectFade.shader と完全同一の 4x4 Bayer 閾値関数
@@ -77,28 +70,29 @@ export function buildUnityShaderExport() {
             v2f vert(appdata v) {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.worldNrm = UnityObjectToWorldNormal(v.normal);
                 o.screenPos = ComputeScreenPos(o.pos);
+                o.anim = v.custom.xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
-            fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target {
-                UNITY_SETUP_INSTANCE_ID(i);
+            fixed4 frag(v2f i) : SV_Target {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
 
-                float dissolve = saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Dissolve));
+                float dissolve = saturate(i.anim.x);
                 float remain = 1.0 - dissolve;
                 if (remain <= 0.002) discard;
 
-                float flash        = saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Flash));
-                float centerDither = saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _CenterDither));
-                fixed3 rimCol      = UNITY_ACCESS_INSTANCED_PROP(Props, _RimColor).rgb;
-                fixed3 coreCol     = UNITY_ACCESS_INSTANCED_PROP(Props, _CoreColor).rgb;
+                float flash        = saturate(i.anim.y);
+                float centerDither = saturate(_CenterDither);
+                fixed3 rimCol      = _RimColor.rgb;
+                fixed3 coreCol     = _CoreColor.rgb;
+                float3 N = normalize(i.worldNrm);
+                float3 V = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
 
                 // 地面・壁との交わりの線(カメラの深度テクスチャが必要)。奥の面にも描いて輪にする
                 if (_LineWidth > 0.001) {
@@ -112,15 +106,13 @@ export function buildUnityShaderExport() {
                 }
 
                 // 奥の面は濃い色で、手前と点がずれるように抜く
-                if (facing < 0) {
+                if (dot(N, V) < 0) {
                     clip(0.6 * remain - GetDitherThreshold(i.pos.xy + float2(2.0, 2.0)));
                     fixed4 back = fixed4(coreCol * 0.65, 1.0);
                     UNITY_APPLY_FOG(i.fogCoord, back);
                     return back;
                 }
 
-                float3 N = normalize(i.worldNrm);
-                float3 V = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
 
                 float ndv = saturate(dot(N, V));
@@ -131,7 +123,7 @@ export function buildUnityShaderExport() {
                 float rimWeight = saturate(rimSharp * 0.94 + rimGlow * 0.24);
                 float holdDensity = lerp(centerDither, 0.98, rimWeight);
                 float mask = saturate(holdDensity * lerp(remain, pow(remain, 0.72), rimSharp));
-                float glow = smoothstep(0.72, 1.0, ndv) * saturate(UNITY_ACCESS_INSTANCED_PROP(Props, _Glow));
+                float glow = smoothstep(0.72, 1.0, ndv) * saturate(i.anim.z);
                 mask = max(mask, glow * 0.9);
                 clip(mask - GetDitherThreshold(i.pos.xy));
 
@@ -159,9 +151,7 @@ export function buildFlashShaderExport() {
   return `Shader "MyWorld/ExplosionCenterFlash" {
     Properties {
         _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
-        _Fade ("Fade (1 = Visible)", Range(0, 1)) = 1.0
-        _Width ("Ray Width (set by script)", Float) = 1
-        _GroundY ("Hide Below This Height (set by script)", Float) = -100000
+        _GroundDistance ("Hide Rays This Far Below Center (m)", Float) = ${state.height.toFixed(2)}
     }
 
     SubShader {
@@ -179,23 +169,20 @@ export function buildFlashShaderExport() {
             struct appdata {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float4 centerSize : TEXCOORD1;   // xyz = 爆心, w = パーティクルの大きさ
+                float4 custom : TEXCOORD2;       // x = 太さの倍率, y = 見え具合
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct v2f {
                 float4 pos : SV_POSITION;
-                float height : TEXCOORD0;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
+                float height : TEXCOORD0;        // 地面とみなす高さからの距離
+                float fade : TEXCOORD1;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            UNITY_INSTANCING_BUFFER_START(Props)
-                UNITY_DEFINE_INSTANCED_PROP(fixed4, _Color)
-                UNITY_DEFINE_INSTANCED_PROP(float, _Fade)
-            UNITY_INSTANCING_BUFFER_END(Props)
-
-            float _GroundY;
-            float _Width;
+            fixed4 _Color;
+            float _GroundDistance;
 
             float GetDitherThreshold(float2 screenPosition) {
                 float2 pixel = floor(screenPosition);
@@ -209,29 +196,28 @@ export function buildFlashShaderExport() {
             v2f vert(appdata v) {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 // 画面上の位置は変えずに手前の奥行きにして、外殻の点に隠れないようにする
                 // normal には筋の向きが入っている。向きに直交する成分だけ縮めて細くする
-                float3 axis = normalize(v.normal);
-                float3 along = axis * dot(v.vertex.xyz, axis);
-                float3 local = along + (v.vertex.xyz - along) * _Width;
-                float3 wp = mul(unity_ObjectToWorld, float4(local, 1.0)).xyz;
+                float3 center = mul(unity_ObjectToWorld, float4(v.centerSize.xyz, 1.0)).xyz;
+                float3 offset = mul(unity_ObjectToWorld, v.vertex).xyz - center;
+                float3 axis = UnityObjectToWorldDir(v.normal);
+                float3 along = axis * dot(offset, axis);
+                float3 wp = center + along + (offset - along) * v.custom.x;
                 float3 toCamera = _WorldSpaceCameraPos.xyz - wp;
                 float distanceToCamera = length(toCamera);
-                o.height = wp.y;
-                float radius = length(unity_ObjectToWorld._m00_m10_m20);
-                wp += toCamera / distanceToCamera * min(radius, distanceToCamera * 0.9);
+                o.height = wp.y - (center.y - _GroundDistance);
+                o.fade = v.custom.y;
+                wp += toCamera / distanceToCamera * min(v.centerSize.w, distanceToCamera * 0.9);
                 o.pos = UnityWorldToClipPos(wp);
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target {
-                UNITY_SETUP_INSTANCE_ID(i);
-                clip(i.height - _GroundY);
+                clip(i.height);
                 // 球と同じ順に点を打つと球の点を上書きするので、逆の順(球が空けている点から)に打つ
-                clip(UNITY_ACCESS_INSTANCED_PROP(Props, _Fade) - (1.0 - GetDitherThreshold(i.pos.xy)));
-                return fixed4(UNITY_ACCESS_INSTANCED_PROP(Props, _Color).rgb, 1.0);
+                clip(i.fade - (1.0 - GetDitherThreshold(i.pos.xy)));
+                return fixed4(_Color.rgb, 1.0);
             }
             ENDCG
         }

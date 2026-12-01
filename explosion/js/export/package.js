@@ -1,10 +1,11 @@
-// .unitypackage 書き出し: Assets/MyAssets/VFX/Explosion/ にシェーダー・UdonSharp・手順を入れる
+// .unitypackage 書き出し: Assets/MyAssets/VFX/Explosion/ にシェーダー・メッシュ・Prefab 生成スクリプト・手順を入れる
 import { stableGuid } from '../../../shared/guid.js';
 import { makeUnityPackage } from '../../../shared/unitypackage.js';
 import { buildUnityShaderExport, buildFlashShaderExport } from './shader.js';
 import { createMeshAsset, MESH_FILE_ID } from '../../../shared/unity-yaml.js';
 import { rayMeshData, groundRayMeshData, sparkMeshData } from '../vfx/flash.js';
-import { buildUdonSharpExport } from './udon.js';
+import { buildGenerator } from './generator.js';
+import { shellMeshData } from './sphere.js';
 import { buildGuideAndJsonExport } from './guide.js';
 
 const DIR = 'Assets/MyAssets/VFX/Explosion';
@@ -31,11 +32,12 @@ function meshAsset(name, data) {
     getY: i => array[i * 3 + 1],
     getZ: i => array[i * 3 + 2]
   });
+  // パーティクルのメッシュ描画は頂点を読むので、読み取り可能にしておく
   return createMeshAsset(name, [{
     attributes: { position: attribute(data.positions), normal: attribute(data.normals), color: attribute(data.colors) },
     index: { count: data.indices.length, getX: i => data.indices[i] },
     dispose() {}
-  }]);
+  }]) + '  m_IsReadable: 1\n';
 }
 
 export const createAssets = () => [
@@ -44,7 +46,8 @@ export const createAssets = () => [
   asset('ExplosionRays.asset', meshAsset('ExplosionRays', rayMeshData())),
   asset('ExplosionGroundRays.asset', meshAsset('ExplosionGroundRays', groundRayMeshData())),
   asset('ExplosionSparks.asset', meshAsset('ExplosionSparks', sparkMeshData())),
-  asset('ReadableExplosionVFX.cs', buildUdonSharpExport()),
+  asset('ExplosionShell.asset', meshAsset('ExplosionShell', shellMeshData())),
+  asset('Editor/ExplosionVfxPrefabGenerator.cs', buildGenerator()),
   asset('Setup.md', buildGuideAndJsonExport())
 ];
 

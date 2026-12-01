@@ -4,8 +4,8 @@
 
 ## Unityへの書き出し
 
-- `Assets/MyWorld_MagicLaunchVFX/` に、ディザのシェーダー・エディタースクリプト・`MagicLaunchVfxPlayer.cs` が入ります。
-- 取り込んだあと `Tools > MyWorld > 魔法射出＆減速反射VFX生成` を実行すると、弾・発射口・反射の Prefab ができます。
+- `Assets/MyWorld_MagicLaunchVFX/` に、ディザのシェーダーと Prefab 生成スクリプトが入ります。当たり判定や再生用のスクリプトはありません。
+- 取り込んだあと `Tools > MyWorld > 魔法射出VFX生成` を実行すると、Prefab ができます。`MagicLaunchFullVFX` は置くだけで発射・飛行(6m)・反射を1回再生します。弾・発射口・反射の単体もあります。
 - 色・先端の大きさ・減速・弾むかどうかは、書き出した時点の設定が反映されます。
 
 ## 構成

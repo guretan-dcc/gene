@@ -12,8 +12,10 @@ using UnityEngine;
 namespace MyWorld.Vfx.Editor {
     public static class MagicLaunchVfxPrefabGenerator {
         private const string BaseFolder = "Assets/MyWorld_MagicLaunchVFX";
+        private const float Speed = ${state.speed.toFixed(2)}f;
+        private const float Range = 6f;   // 一体型 Prefab の飛ぶ距離(m)
 
-        [MenuItem("Tools/MyWorld/魔法射出＆減速反射VFX生成")]
+        [MenuItem("Tools/MyWorld/魔法射出VFX生成")]
         public static void GenerateAll() {
             if (!AssetDatabase.IsValidFolder(BaseFolder)) {
                 AssetDatabase.CreateFolder("Assets", "MyWorld_MagicLaunchVFX");
@@ -31,10 +33,11 @@ namespace MyWorld.Vfx.Editor {
             CreateProjectilePrefab(coreMat, subMat);
             CreateMuzzlePrefab(coreMat);
             CreateImpactPrefab(coreMat, subMat);
+            CreateFullPrefab(coreMat, subMat);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[MyWorld VFX] 魔法射出＆減速反射VFX Prefab 一式を生成しました: " + BaseFolder);
+            Debug.Log("[MyWorld VFX] 魔法射出VFX の Prefab 一式を生成しました: " + BaseFolder);
         }
 
         private static Material CreateOrUpdateMat(string path, Shader shader, Color col, float opacity) {
@@ -50,6 +53,114 @@ namespace MyWorld.Vfx.Editor {
             mat.enableInstancing = true;
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        // 置くだけで「発射 → 飛行 → 反射」を1回再生する Prefab(+Z 方向に飛ぶ)
+        private static void CreateFullPrefab(Material coreMat, Material subMat) {
+            float dia = ${headDia}f;
+            float flight = Range / Speed;
+            GameObject root = new GameObject("MagicLaunchFullVFX");
+            try {
+                // 弾: 球のパーティクル1個と尾
+                ParticleSystem head = AddParticles(root);
+                var main = head.main;
+                main.loop = false;
+                main.duration = flight;
+                main.startLifetime = flight;
+                main.startSpeed = Speed;
+                main.startSize = dia;
+                main.maxParticles = 1;
+
+                var em = head.emission;
+                em.rateOverTime = 0f;
+                em.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
+
+                var shape = head.shape;
+                shape.enabled = false;
+
+                var trails = head.trails;
+                trails.enabled = true;
+                trails.lifetime = Mathf.Min(1f, 0.16f / flight);
+                trails.dieWithParticles = false;
+                trails.sizeAffectsWidth = true;
+                trails.widthOverTrail = new ParticleSystem.MinMaxCurve(0.52f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+                trails.minVertexDistance = 0.05f;
+
+                var psr = root.GetComponent<ParticleSystemRenderer>();
+                psr.renderMode = ParticleSystemRenderMode.Mesh;
+                psr.mesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+                psr.alignment = ParticleSystemRenderSpace.Local;
+                psr.sharedMaterial = coreMat;
+                psr.trailMaterial = coreMat;
+
+                // 飛んでいる弾からこぼれるキューブ
+                GameObject cubes = new GameObject("FlightCubes");
+                cubes.transform.SetParent(root.transform, false);
+                ParticleSystem cubePs = AddParticles(cubes);
+                var cubeMain = cubePs.main;
+                cubeMain.loop = false;
+                cubeMain.duration = flight;
+                cubeMain.simulationSpace = ParticleSystemSimulationSpace.World;
+                cubeMain.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.38f);
+                cubeMain.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 3.2f);
+                cubeMain.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.090f);
+                cubeMain.maxParticles = 32;
+                var cubeEm = cubePs.emission;
+                cubeEm.rateOverTime = 2.4f * Speed;
+                var cubeShape = cubePs.shape;
+                cubeShape.shapeType = ParticleSystemShapeType.Sphere;
+                cubeShape.radius = dia * 0.65f;
+                var cubeLim = cubePs.limitVelocityOverLifetime;
+                cubeLim.enabled = true;
+                cubeLim.limit = 0.05f;
+                cubeLim.dampen = ${dampenVal}f;
+                var cubeSize = cubePs.sizeOverLifetime;
+                cubeSize.enabled = true;
+                cubeSize.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+                var cubeRenderer = cubes.GetComponent<ParticleSystemRenderer>();
+                cubeRenderer.renderMode = ParticleSystemRenderMode.Mesh;
+                cubeRenderer.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                cubeRenderer.sharedMaterial = subMat;
+                var subs = head.subEmitters;
+                subs.enabled = true;
+                subs.AddSubEmitter(cubePs, ParticleSystemSubEmitterType.Birth,
+                    ParticleSystemSubEmitterProperties.InheritNothing);
+
+                // 発射の火花
+                GameObject muzzle = AddChild(root, "MagicLaunchMuzzleVFX");
+                muzzle.transform.localRotation = Quaternion.identity;
+
+                // 着弾点の反射。進行方向の逆へ返し、弾が届く時刻に始める
+                GameObject impact = AddChild(root, "MagicImpactReflectVFX");
+                impact.transform.localPosition = new Vector3(0f, 0f, Range);
+                impact.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                // 弾(親)の再生でいっしょに動くように、反射の中身を弾の直下へ移す
+                while (impact.transform.childCount > 0) {
+                    Transform part = impact.transform.GetChild(0);
+                    var delayed = part.GetComponent<ParticleSystem>().main;
+                    delayed.startDelay = flight;
+                    part.SetParent(root.transform, true);
+                }
+                Object.DestroyImmediate(impact);
+
+                PrefabUtility.SaveAsPrefabAsset(root, BaseFolder + "/MagicLaunchFullVFX.prefab");
+            } finally {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        private static GameObject AddChild(GameObject parent, string prefabName) {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BaseFolder + "/" + prefabName + ".prefab");
+            GameObject child = Object.Instantiate(prefab, parent.transform, false);
+            child.name = prefabName;
+            return child;
+        }
+
+        // 追加直後は再生中のことがあるので、止めてから設定する
+        private static ParticleSystem AddParticles(GameObject go) {
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return ps;
         }
 
         private static void CreateProjectilePrefab(Material coreMat, Material subMat) {
@@ -77,7 +188,7 @@ namespace MyWorld.Vfx.Editor {
                 // 3. ばらまく減速キューブ
                 GameObject psGo = new GameObject("TrailDecelCubes");
                 psGo.transform.SetParent(root.transform, false);
-                var ps = psGo.AddComponent<ParticleSystem>();
+                var ps = AddParticles(psGo);
                 var main = ps.main;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.38f);
@@ -125,7 +236,7 @@ namespace MyWorld.Vfx.Editor {
         private static void CreateMuzzlePrefab(Material coreMat) {
             GameObject root = new GameObject("MagicLaunchMuzzleVFX");
             try {
-                var ps = root.AddComponent<ParticleSystem>();
+                var ps = AddParticles(root);
                 var main = ps.main;
                 main.loop = false;
                 main.duration = 0.25f;
@@ -168,7 +279,7 @@ namespace MyWorld.Vfx.Editor {
                 // 1. 大きめ減速反射ストリーク（3本）
                 GameObject streakGo = new GameObject("DecelReflectStreaks");
                 streakGo.transform.SetParent(root.transform, false);
-                var psS = streakGo.AddComponent<ParticleSystem>();
+                var psS = AddParticles(streakGo);
                 var mainS = psS.main;
                 mainS.loop = false;
                 mainS.duration = 0.65f;
@@ -192,13 +303,6 @@ namespace MyWorld.Vfx.Editor {
                 limS.limit = 0.05f;
                 limS.dampen = ${dampenVal}f;
 
-                var colS = psS.collision;
-                colS.enabled = ${isBounce ? 'true' : 'false'};
-                colS.type = ParticleSystemCollisionType.World;
-                colS.mode = ParticleSystemCollisionMode.Collision3D;
-                colS.bounce = 0.65f;
-                colS.dampen = 0.15f;
-
                 var szS = psS.sizeOverLifetime;
                 szS.enabled = true;
                 szS.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
@@ -220,7 +324,7 @@ namespace MyWorld.Vfx.Editor {
                 // 2. ばらまく減速キューブ（5個）
                 GameObject dotGo = new GameObject("DecelReflectCubes");
                 dotGo.transform.SetParent(root.transform, false);
-                var psD = dotGo.AddComponent<ParticleSystem>();
+                var psD = AddParticles(dotGo);
                 var mainD = psD.main;
                 mainD.loop = false;
                 mainD.duration = 0.80f;
@@ -243,13 +347,6 @@ namespace MyWorld.Vfx.Editor {
                 limD.enabled = true;
                 limD.limit = 0.05f;
                 limD.dampen = ${dampenVal}f;
-
-                var colD = psD.collision;
-                colD.enabled = ${isBounce ? 'true' : 'false'};
-                colD.type = ParticleSystemCollisionType.World;
-                colD.mode = ParticleSystemCollisionMode.Collision3D;
-                colD.bounce = 0.72f;
-                colD.dampen = 0.12f;
 
                 var szD = psD.sizeOverLifetime;
                 szD.enabled = true;
