@@ -35,7 +35,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       mesh.material.uniforms.uLineWidth.value = state.layers.ground ? state.groundLineWidth : 0;
       // 'core' の表示を切ると中央の光も消す
       mesh.material.uniforms.uGlow.value = state.layers.core
-        ? state.centerGlow * glowAmount(lt, expandDur, holdDur)
+        ? state.centerGlow * glowAmount(lt, expandDur)
         : 0;
       if (lt < expandDur) {
         const p = lt / Math.max(0.001, expandDur);
@@ -71,7 +71,7 @@ export function buildCleanBotwExplosion(origin, R, t0, pal, opts) {
       geo,
       createRayMaterial(pal.rim),
       (mesh, lt) => {
-        const motion = burstMotion(lt, expandDur, holdDur);
+        const motion = burstMotion(lt, expandDur);
         mesh.visible = motion.visible;
         mesh.position.copy(origin);
         mesh.scale.setScalar(R * size * motion.reach);

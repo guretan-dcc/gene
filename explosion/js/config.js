@@ -1,9 +1,9 @@
 // プリセット・配色・アプリの状態
 
 export const TEMPO_PRESETS = {
-  heavy:   { name: 'ゆったり重厚 (標準)', expand: 0.26, hold: 0.58, dissolve: 0.95 },
-  botw:    { name: 'ブレワイ標準',        expand: 0.16, hold: 0.34, dissolve: 0.58 },
-  inspect: { name: '超じっくり確認',      expand: 0.45, hold: 1.10, dissolve: 1.45 }
+  heavy:   { name: 'ゆったり重厚 (標準)', expand: 0.26, hold: 0.46, dissolve: 0.76 },
+  botw:    { name: 'ブレワイ標準',        expand: 0.16, hold: 0.28, dissolve: 0.48 },
+  inspect: { name: '超じっくり確認',      expand: 0.45, hold: 0.90, dissolve: 1.20 }
 };
 
 // 濁りのない明るく洗練された BotW 調パレット（黒茶色は一切使わない）
@@ -116,8 +116,8 @@ export const state = {
   effectId: 'botw_standard',
   tempoPreset: 'heavy',
   expandDuration: 0.26,
-  holdDuration: 0.58,
-  dissolveDuration: 0.95,
+  holdDuration: 0.46,
+  dissolveDuration: 0.76,
   radius: 4.0,
   height: 0.6,
   centerDither: 0.36,
