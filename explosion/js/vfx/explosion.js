@@ -56,7 +56,7 @@ export function buildExplosion(origin, R, t0, pal, opts) {
     addElement(
       t0, t0 + shellTotal,
       geo,
-      createRayMaterial(pal.rim),
+      createRayMaterial('#ffffff'),
       (mesh, lt) => {
         const motion = burstMotion(lt, expandDur);
         mesh.visible = motion.visible;

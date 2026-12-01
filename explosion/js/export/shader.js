@@ -136,9 +136,9 @@ export function buildUnityShaderExport() {
                 float ndl = dot(N, L) * 0.5 + 0.5;
                 fixed3 warmBody = lerp(coreCol * 0.92, coreCol * 1.12, smoothstep(0.35, 0.65, ndl));
                 fixed3 col = lerp(warmBody, rimCol, saturate(rimSharp * 0.92 + rimGlow * 0.32));
-                col = lerp(col, fixed3(1.0, 0.99, 0.94), saturate(flash * 0.65));
+                col = lerp(col, fixed3(1.0, 1.0, 1.0), saturate(flash * 1.2));
 
-                col = lerp(col, fixed3(1.0, 0.96, 0.97), glow);
+                col = lerp(col, fixed3(1.0, 1.0, 1.0), saturate(glow * 1.8));
 
                 UNITY_APPLY_FOG(i.fogCoord, col);
                 return fixed4(col, 1.0);
@@ -153,10 +153,9 @@ export function buildUnityShaderExport() {
 
 // 中心の閃光のシェーダー
 export function buildFlashShaderExport() {
-  const c = new THREE.Color(getPalette().rim);
   return `Shader "MyWorld/ExplosionCenterFlash" {
     Properties {
-        _Color ("Flash Color", Color) = (${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}, 1)
+        _Color ("Flash Color", Color) = (1, 1, 1, 1)
         _GroundDistance ("Hide Rays This Far Below Center (m)", Float) = ${state.height.toFixed(2)}
     }
 

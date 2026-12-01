@@ -88,9 +88,9 @@ export const SHELL_FRAG = `
           float ndl = dot(N, L) * 0.5 + 0.5;
           vec3 body = mix(uCoreColor * 0.88, uCoreColor * 1.12, smoothstep(0.32, 0.62, ndl));
           vec3 col = mix(body, uRimColor, clamp(rimSharp * 0.94 + rimGlow * 0.34, 0.0, 1.0));
-          col = mix(col, vec3(1.0, 0.99, 0.94), clamp(uFlash * 0.65, 0.0, 0.7));
+          col = mix(col, vec3(1.0), clamp(uFlash * 1.2, 0.0, 1.0));
 
-          col = mix(col, vec3(1.0, 0.96, 0.97), glow);
+          col = mix(col, vec3(1.0), clamp(glow * 1.8, 0.0, 1.0));
 
           gl_FragColor = vec4(col, 1.0);
         }

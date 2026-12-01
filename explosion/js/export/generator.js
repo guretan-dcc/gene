@@ -80,7 +80,7 @@ namespace MyWorld.Vfx.Editor {
             shellMat.SetFloat("_CenterDither", ${num(state.centerDither)});
             shellMat.SetFloat("_LineWidth", ${num(state.layers.ground ? state.groundLineWidth : 0)});
             Material flashMat = LoadMaterial("Explosion_Flash", flashShader);
-            flashMat.SetColor("_Color", ${color(pal.rim)});
+            flashMat.SetColor("_Color", ${color('#ffffff')});
             flashMat.SetFloat("_GroundDistance", ${num(state.height)});
 
             GameObject root = new GameObject("ExplosionVFX");
