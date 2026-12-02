@@ -23,10 +23,15 @@ export function getBookDims() {
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
   // 開いたときの背表紙の幅の半分。表紙とページを左右に離して、背表紙を見せる
-  const gutter = 0.07;
+  const gutter = 0.12;
   const pageW = w - 0.14;
   const pageH = h - 0.18;
   return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, pageW, pageH };
+}
+
+// 開いたときに表紙の内側の縁を中心から離す量(閉じると0)。ページは離さず、その下に背表紙を見せる
+export function getGutterGap(dims, open) {
+  return dims.gutter * (1 - Math.sin((1 - open) * Math.PI * 0.5));
 }
 
 /**

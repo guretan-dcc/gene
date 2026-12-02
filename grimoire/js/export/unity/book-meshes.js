@@ -45,15 +45,15 @@ function openBody(atlas, dims) {
         const u1 = (i + 1) / SEGMENTS;
         mesh.quad(
           [
-            [dir * (g + u0 * end.x), ct, z], [dir * (g + u1 * end.x), ct, z],
-            [dir * (g + curve[i + 1].x), ct + curve[i + 1].y, z], [dir * (g + curve[i].x), ct + curve[i].y, z]
+            [dir * u0 * end.x, ct, z], [dir * u1 * end.x, ct, z],
+            [dir * curve[i + 1].x, ct + curve[i + 1].y, z], [dir * curve[i].x, ct + curve[i].y, z]
           ],
           [0, 0, Math.sign(z)],
           [edge(u0, 0), edge(u1, 0), edge(u1, curve[i + 1].y), edge(u0, curve[i].y)]
         );
       }
     }
-    const x = dir * (g + end.x);
+    const x = dir * end.x;
     mesh.quad(
       [[x, ct, -pageH / 2], [x, ct, pageH / 2], [x, ct + end.y, pageH / 2], [x, ct + end.y, -pageH / 2]],
       [dir, 0, 0],
@@ -72,7 +72,7 @@ function openBody(atlas, dims) {
 // 見開き1つ分の紙面と見出しタブ
 function openSpread(atlas, dims, index) {
   const mesh = new UvMesh();
-  const { coverThick: ct, pageH, halfT, gutter: g } = dims;
+  const { coverThick: ct, pageH, halfT } = dims;
   const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims);
   const y = point => ct + point.y + PAGE_LIFT;
 
@@ -86,8 +86,8 @@ function openSpread(atlas, dims, index) {
       const ub = dir < 0 ? 1 - (i + 1) / SEGMENTS : (i + 1) / SEGMENTS;
       mesh.quad(
         [
-          [dir * (g + a.x), y(a), -pageH / 2], [dir * (g + b.x), y(b), -pageH / 2],
-          [dir * (g + b.x), y(b), pageH / 2], [dir * (g + a.x), y(a), pageH / 2]
+          [dir * a.x, y(a), -pageH / 2], [dir * b.x, y(b), -pageH / 2],
+          [dir * b.x, y(b), pageH / 2], [dir * a.x, y(a), pageH / 2]
         ],
         [-dir * (b.y - a.y), b.x - a.x, 0],
         [atlas.uv(cell, ua, 1), atlas.uv(cell, ub, 1), atlas.uv(cell, ub, 0), atlas.uv(cell, ua, 0)]
@@ -100,7 +100,7 @@ function openSpread(atlas, dims, index) {
     tabSpreads.forEach((_, i) => {
       const at = getTabPlacement(dims, 1, i, tabSpreads, index, state.spreads.length, 0.5);
       const half = [TAB_SIZE.w / 2, TAB_SIZE.h / 2, TAB_SIZE.d / 2];
-      const center = [at.x + Math.sign(at.x) * g, ct + at.y, at.z];
+      const center = [at.x, ct + at.y, at.z];
       solidBox(mesh, atlas, center.map((v, k) => v - half[k]), center.map((v, k) => v + half[k]),
         `tab${i % TAB_COLORS.length}`);
     });
