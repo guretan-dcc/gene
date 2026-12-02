@@ -14,8 +14,7 @@ export function disposeObject3D(root) {
 /**
  * Adds low-poly metal corner guards to all 4 corners of a cover exterior group.
  */
-// spineSx: 背表紙側の角(-1 か 1)。表紙は背表紙とつながっているので、その側の角は付けない
-export function addCartoonCorners(parent, w, h, metalMat, style, spineSx = 0) {
+export function addCartoonCorners(parent, w, h, metalMat, style) {
   const corners = [
     { sx: -1, sz: -1 },
     { sx: 1, sz: -1 },
@@ -23,7 +22,7 @@ export function addCartoonCorners(parent, w, h, metalMat, style, spineSx = 0) {
     { sx: 1, sz: 1 }
   ];
 
-  corners.filter(c => c.sx !== spineSx).forEach(({ sx, sz }) => {
+  corners.forEach(({ sx, sz }) => {
     const g = new THREE.Group();
     g.position.set(sx * (w * 0.5 - 0.015), 0, sz * (h * 0.5 - 0.015));
 
