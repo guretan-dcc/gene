@@ -1,5 +1,5 @@
 // ページの束の外側の端の位置と、見出しタブの配置
-import { sampleOpenPageCurve } from './curves.js';
+import { sampleOpenPageCurve, foreEdgeSlant } from './curves.js';
 
 export const TAB_SIZE = { w: 0.2, h: 0.02, d: 0.24 };
 export const TAB_COLORS = ['#c9974c', '#b85a52', '#52879e', '#5a8f6f', '#7b5b94', '#8c6142'];
@@ -17,9 +17,11 @@ function edgePoint(dims, ratio, open, v) {
   const lerp = (a, b, t) => a + (b - a) * t;
   const thin = sampleOpenPageCurve(10, dims.minT, dims)[10];
   const thick = sampleOpenPageCurve(10, dims.maxT, dims)[10];
+  const stackT = lerp(dims.minT, dims.maxT, ratio);
   return {
-    x: lerp(dims.pageW, lerp(thin.x, thick.x, ratio), open),
-    y: v * lerp(lerp(dims.minT, dims.maxT, ratio), lerp(thin.y, thick.y, ratio), open)
+    // 小口は上ほど内側に斜めになる
+    x: lerp(dims.pageW, lerp(thin.x, thick.x, ratio), open) - open * foreEdgeSlant(stackT, 1) * v,
+    y: v * lerp(stackT, lerp(thin.y, thick.y, ratio), open)
   };
 }
 

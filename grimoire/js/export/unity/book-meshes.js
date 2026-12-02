@@ -1,7 +1,7 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { sampleOpenPageCurve } from '../../book/curves.js';
+import { sampleOpenPageCurve, foreEdgeSlant } from '../../book/curves.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
@@ -46,7 +46,8 @@ function openBody(atlas, dims) {
         mesh.quad(
           [
             [dir * u0 * end.x, ct, z], [dir * u1 * end.x, ct, z],
-            [dir * curve[i + 1].x, ct + curve[i + 1].y, z], [dir * curve[i].x, ct + curve[i].y, z]
+            [dir * (curve[i + 1].x - foreEdgeSlant(halfT, u1)), ct + curve[i + 1].y, z],
+            [dir * (curve[i].x - foreEdgeSlant(halfT, u0)), ct + curve[i].y, z]
           ],
           [0, 0, Math.sign(z)],
           [edge(u0, 0), edge(u1, 0), edge(u1, curve[i + 1].y), edge(u0, curve[i].y)]
@@ -54,9 +55,10 @@ function openBody(atlas, dims) {
       }
     }
     const x = dir * end.x;
+    const xTop = dir * (end.x - foreEdgeSlant(halfT, 1));
     mesh.quad(
-      [[x, ct, -pageH / 2], [x, ct, pageH / 2], [x, ct + end.y, pageH / 2], [x, ct + end.y, -pageH / 2]],
-      [dir, 0, 0],
+      [[x, ct, -pageH / 2], [x, ct, pageH / 2], [xTop, ct + end.y, pageH / 2], [xTop, ct + end.y, -pageH / 2]],
+      [dir * 0.9, 0.44, 0],
       [edge(0, 0), edge(1, 0), edge(1, end.y), edge(0, end.y)]
     );
   }
@@ -87,8 +89,8 @@ function openSpread(atlas, dims, index) {
       const ub = dir < 0 ? 1 - (i + 1) / SEGMENTS : (i + 1) / SEGMENTS;
       mesh.quad(
         [
-          [dir * a.x, y(a), -pageH / 2], [dir * b.x, y(b), -pageH / 2],
-          [dir * b.x, y(b), pageH / 2], [dir * a.x, y(a), pageH / 2]
+          [dir * (a.x - foreEdgeSlant(halfT, i / SEGMENTS)), y(a), -pageH / 2], [dir * (b.x - foreEdgeSlant(halfT, (i + 1) / SEGMENTS)), y(b), -pageH / 2],
+          [dir * (b.x - foreEdgeSlant(halfT, (i + 1) / SEGMENTS)), y(b), pageH / 2], [dir * (a.x - foreEdgeSlant(halfT, i / SEGMENTS)), y(a), pageH / 2]
         ],
         [-dir * (b.y - a.y), b.x - a.x, 0],
         [atlas.uv(cell, ua, 1), atlas.uv(cell, ub, 1), atlas.uv(cell, ub, 0), atlas.uv(cell, ua, 0)]

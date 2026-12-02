@@ -1,6 +1,6 @@
 // シェイプキー(MorphTarget)付きのメッシュ
 import { TURN_STAGE_COUNT } from '../config.js';
-import { sampleOpenPageCurve, sampleTurnPageCurve, evalCurveAt } from './curves.js';
+import { sampleOpenPageCurve, sampleTurnPageCurve, evalCurveAt, foreEdgeSlant } from './curves.js';
 
 /**
  * Computes exact smooth vertex normals for a morph target position array.
@@ -49,7 +49,8 @@ export function buildPageBlockGeometryWithMorphs(dims, isLeft, segX) {
         arr[i * 3 + 2] = bz;
       } else {
         const pt = evalCurveAt(curvePts, u);
-        arr[i * 3] = dirSign * (u * endX * (1 - vFrac) + pt.x * vFrac);
+        const topX = pt.x - foreEdgeSlant(stackT, u);
+        arr[i * 3] = dirSign * (u * endX * (1 - vFrac) + topX * vFrac);
         arr[i * 3 + 1] = vFrac * pt.y;
         arr[i * 3 + 2] = bz;
       }
@@ -111,7 +112,7 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
         arr[i * 3 + 2] = bz;
       } else {
         const pt = evalCurveAt(curvePts, u);
-        arr[i * 3] = dirSign * pt.x;
+        arr[i * 3] = dirSign * (pt.x - foreEdgeSlant(stackT, u));
         arr[i * 3 + 1] = pt.y + lift;
         arr[i * 3 + 2] = bz;
       }
