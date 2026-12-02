@@ -11,7 +11,7 @@ export const state = {
   corners: 'chunky',
   coverPattern: 'arcane',
   emblem: 'compass',
-  thickness: 0.54,
+  thickness: 0.4,
   openTarget: 1.0,
   openCurrent: 1.0,
   tabs: true,

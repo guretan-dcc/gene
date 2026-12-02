@@ -60,11 +60,15 @@ export function applyPageStackShapeKeys(dims, open) {
   }
 
   // 表紙が離れた分、ページの束と紙面は綴じ目の中心に戻す(ページは離れない)
-  const pageGap = dims.gutter * (1 - Math.sin((1 - open) * Math.PI * 0.5));
-  rig.leftBlockMesh.position.x = pageGap;
-  rig.leftPageMesh.position.x = pageGap;
-  rig.rightBlockMesh.position.x = -pageGap;
-  rig.rightPageMesh.position.x = -pageGap;
+  // 束は表紙と一緒に傾いているので、離れた分は傾きを打ち消す向きでずらす
+  const fold = (1 - open) * Math.PI * 0.5;
+  const pageGap = dims.gutter * (1 - Math.sin(fold));
+  const gx = pageGap * Math.cos(fold);
+  const gy = pageGap * Math.sin(fold);
+  rig.leftBlockMesh.position.set(gx, gy, 0);
+  rig.leftPageMesh.position.set(gx, gy, 0);
+  rig.rightBlockMesh.position.set(-gx, gy, 0);
+  rig.rightPageMesh.position.set(-gx, gy, 0);
 
   // Sync side page-layer stripe density with stack thickness (anchored at bottom cover)
   if (rig.leftEdgeTex) {
@@ -79,10 +83,9 @@ export function applyPageStackShapeKeys(dims, open) {
   rig.tabMeshes.forEach((pair, i) => {
     if (i >= tabSpreads.length) return;
     const at = getTabPlacement(dims, open, i, tabSpreads, state.spreadVisual, state.spreads.length);
-    const tabGap = dims.gutter * (1 - Math.sin((1 - open) * Math.PI * 0.5));
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
-    (at.left ? pair.left : pair.right).position.set(at.x + (at.left ? tabGap : -tabGap), at.y, at.z);
+    (at.left ? pair.left : pair.right).position.set(at.x + (at.left ? gx : -gx), at.y + gy, at.z);
   });
 
   // Keep turning page hinge anchored at spine seamY
