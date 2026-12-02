@@ -2,6 +2,7 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope } from '../book/dimensions.js';
+import { foreEdgeSlant } from '../book/curves.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -135,6 +136,11 @@ export function applyTurningShapeKeys(p) {
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
   const dims = getBookDims();
   const { leftT, rightT } = getStackThicknesses(dims);
+  // 小口は上の紙ほど内側で終わるので、めくる紙の長さを今の束の厚みに合わせる(紙が立っているときは影響しない)
+  const turnT = rightT * (1 - clamped) + leftT * clamped;
+  const lengthScale = (dims.pageW - foreEdgeSlant(turnT, 1)) / dims.pageW;
+  rig.turningFrontMesh.scale.x = lengthScale;
+  rig.turningBackMesh.scale.x = lengthScale;
   const slopeMid = getStackSlope(dims.halfT, dims);
   const slopeRight = getStackSlope(rightT, dims);
   const slopeLeft = getStackSlope(leftT, dims);
