@@ -23,7 +23,7 @@ export function getBookDims() {
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
   // 開いたときの背表紙の幅の半分。表紙とページを左右に離して、背表紙を見せる
-  const gutter = 0.12;
+  const gutter = halfT;
   const pageW = w - 0.14;
   const pageH = h - 0.18;
   return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, pageW, pageH };
