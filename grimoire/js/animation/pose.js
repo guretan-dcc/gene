@@ -63,7 +63,8 @@ export function applyPageStackShapeKeys(dims, open) {
   // 束は表紙と一緒に傾いているので、離れた分は傾きを打ち消す向きでずらす
   const fold = (1 - open) * Math.PI * 0.5;
   const pageGap = dims.gutter * (1 - Math.sin(fold));
-  const gx = pageGap * Math.cos(fold);
+  // 綴じ目で左右のページが少し重なるようにして、隙間から背表紙が見えないようにする
+  const gx = pageGap * Math.cos(fold) + 0.05 * (1 - Math.sin(fold));
   const gy = pageGap * Math.sin(fold);
   rig.leftBlockMesh.position.set(gx, gy, 0);
   rig.leftPageMesh.position.set(gx, gy, 0);

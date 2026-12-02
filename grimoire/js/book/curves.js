@@ -36,7 +36,8 @@ export function sampleOpenPageCurve(segX, stackT, dims) {
  */
 export function sampleTurnPageCurve(segX, p, dims) {
   const slopeMid = getStackSlope(dims.halfT, dims);
-  const ds = dims.pageW / segX;
+  // 束の小口は上の紙ほど内側で終わるので、めくる紙もその分だけ短くする
+  const ds = (dims.pageW - foreEdgeSlant(dims.halfT, 1)) / segX;
   const pts = new Array(segX + 1);
   let x = 0;
   let y = 0;
