@@ -154,15 +154,17 @@ export function updateBookPose() {
   const foldAngle = (1.0 - open) * (Math.PI * 0.5);
   const sinA = Math.sin(foldAngle);
 
-  rig.leftCoverPivot.position.set(-dims.halfT * sinA, 0, 0);
+  // 開くほど表紙を左右に離し、その間に背表紙を見せる(閉じているときは0)
+  const gap = dims.gutter * (1 - sinA);
+  rig.leftCoverPivot.position.set(-dims.halfT * sinA - gap, 0, 0);
   rig.leftCoverPivot.rotation.z = -foldAngle;
 
-  rig.rightCoverPivot.position.set(dims.halfT * sinA, 0, 0);
+  rig.rightCoverPivot.position.set(dims.halfT * sinA + gap, 0, 0);
   rig.rightCoverPivot.rotation.z = foldAngle;
 
   if (rig.spineBoxMesh) {
-    rig.spineBoxMesh.visible = sinA > 0.015;
-    rig.spineBoxMesh.scale.set(Math.max(0.001, sinA), 1, 1);
+    rig.spineBoxMesh.visible = true;
+    rig.spineBoxMesh.scale.set((dims.spineFullW * sinA + gap * 2) / dims.spineFullW, 1, 1);
   }
 
   rig.spineRig.rotation.z = -foldAngle;
