@@ -1,7 +1,7 @@
 // 開閉とシェイプキーの反映
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
-import { getBookDims, getStackThicknesses, getStackSlope, getGutterGap } from '../book/dimensions.js';
+import { getBookDims, getStackThicknesses, getStackSlope } from '../book/dimensions.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -59,13 +59,6 @@ export function applyPageStackShapeKeys(dims, open) {
     rig.rightPageMesh.morphTargetInfluences[i] = wRight[i];
   }
 
-  // 表紙を離した分、ページの束と紙面は中心側へ戻す(ページは離さない)
-  const pageGap = getGutterGap(dims, open);
-  rig.leftBlockMesh.position.x = pageGap;
-  rig.leftPageMesh.position.x = pageGap;
-  rig.rightBlockMesh.position.x = -pageGap;
-  rig.rightPageMesh.position.x = -pageGap;
-
   // Sync side page-layer stripe density with stack thickness (anchored at bottom cover)
   if (rig.leftEdgeTex) {
     rig.leftEdgeTex.repeat.set(1, Math.max(0.35, leftT * 4.2));
@@ -79,11 +72,9 @@ export function applyPageStackShapeKeys(dims, open) {
   rig.tabMeshes.forEach((pair, i) => {
     if (i >= tabSpreads.length) return;
     const at = getTabPlacement(dims, open, i, tabSpreads, state.spreadVisual, state.spreads.length);
-    // 表紙を離した分、束は中心側へ戻す
-    const gap = getGutterGap(dims, open);
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
-    (at.left ? pair.left : pair.right).position.set(at.x + (at.left ? gap : -gap), at.y, at.z);
+    (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
   });
 
   // Keep turning page hinge anchored at spine seamY
@@ -163,17 +154,20 @@ export function updateBookPose() {
   const foldAngle = (1.0 - open) * (Math.PI * 0.5);
   const sinA = Math.sin(foldAngle);
 
-  // 開くほど表紙を左右に離し、その間に背表紙を見せる(閉じているときは0)
-  const gap = getGutterGap(dims, open);
-  rig.leftCoverPivot.position.set(-dims.halfT * sinA - gap, 0, 0);
+  rig.leftCoverPivot.position.set(-dims.halfT * sinA, 0, 0);
   rig.leftCoverPivot.rotation.z = -foldAngle;
 
-  rig.rightCoverPivot.position.set(dims.halfT * sinA + gap, 0, 0);
+  rig.rightCoverPivot.position.set(dims.halfT * sinA, 0, 0);
   rig.rightCoverPivot.rotation.z = foldAngle;
 
   if (rig.spineBoxMesh) {
-    rig.spineBoxMesh.visible = true;
-    rig.spineBoxMesh.scale.set((dims.spineFullW * sinA + gap * 2) / dims.spineFullW, 1, 1);
+    rig.spineBoxMesh.visible = sinA > 0.015;
+    rig.spineBoxMesh.scale.set(Math.max(0.001, sinA), 1, 1);
+  }
+  // 開いたときは、表紙の裏の綴じ目に背表紙の帯を見せる(表紙やページは動かさない)
+  if (rig.hingeMesh) {
+    rig.hingeMesh.visible = sinA < 0.98;
+    rig.hingeMesh.scale.set(Math.max(0.001, 1 - sinA), 1, 1);
   }
 
   rig.spineRig.rotation.z = -foldAngle;

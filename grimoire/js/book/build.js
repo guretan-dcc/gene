@@ -134,6 +134,19 @@ export function buildBook() {
   spinePlateMesh.position.set(0, -dims.coverThick * 0.5 - 0.002, 0);
   rig.spineBoxMesh.add(spinePlateMesh);
 
+  // 開いたときの背表紙: 左右の表紙の裏に渡す薄い帯
+  const hingeT = 0.024;
+  rig.hingeMesh = new THREE.Mesh(new THREE.BoxGeometry(dims.gutter * 2, hingeT, dims.h), coverMat);
+  rig.hingeMesh.name = 'SpineOpenMesh';
+  rig.hingeMesh.position.set(0, -dims.coverThick - hingeT * 0.5, 0);
+  rig.spineRig.add(rig.hingeMesh);
+  const hingePlateGeo = new THREE.PlaneGeometry(dims.gutter * 2, dims.h);
+  hingePlateGeo.rotateX(Math.PI / 2);
+  const hingePlate = new THREE.Mesh(hingePlateGeo, spinePlateMat);
+  hingePlate.name = 'SpineOpenFoilOverlay';
+  hingePlate.position.set(0, -hingeT * 0.5 - 0.002, 0);
+  rig.hingeMesh.add(hingePlate);
+
   // -----------------------------------------------------------------------
   // B. LEFT COVER PIVOT (Front Cover when closed + Shape-Key Left Page Stack)
   // -----------------------------------------------------------------------
