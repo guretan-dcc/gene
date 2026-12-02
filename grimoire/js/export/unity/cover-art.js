@@ -71,7 +71,10 @@ export function drawCoverMetal(ctx, withEmblem) {
   ctx.strokeStyle = state.metalColor;
 
   if (state.corners !== 'none') {
+    // 背表紙側(表紙の裏は右端、表は左端)は背表紙とつながるので角は付けない
+    const spineX = withEmblem ? 0 : W;
     for (const [x, y, dx, dy] of [[0, 0, 1, 1], [W, 0, -1, 1], [0, H, 1, -1], [W, H, -1, -1]]) {
+      if (x === spineX) continue;
       if (state.corners === 'chunky') {
         ctx.fillRect(x, y, dx * 0.34 * sx, dy * 0.085 * sy);
         ctx.fillRect(x, y, dx * 0.085 * sx, dy * 0.34 * sy);

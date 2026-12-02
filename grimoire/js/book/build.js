@@ -163,7 +163,7 @@ export function buildBook() {
   frontExteriorGroup.add(frontPlateMesh);
 
   if (state.corners !== 'none') {
-    addCartoonCorners(frontExteriorGroup, dims.w, dims.h, metalMat, state.corners);
+    addCartoonCorners(frontExteriorGroup, dims.w, dims.h, metalMat, state.corners, -1);
   }
   if (state.emblem !== 'none') {
     addSimpleMetalEmblem(frontExteriorGroup, metalMat, coverMat, state.emblem, dims.h);
@@ -216,7 +216,7 @@ export function buildBook() {
   backExteriorGroup.add(backPlateMesh);
 
   if (state.corners !== 'none') {
-    addCartoonCorners(backExteriorGroup, dims.w, dims.h, metalMat, state.corners);
+    addCartoonCorners(backExteriorGroup, dims.w, dims.h, metalMat, state.corners, 1);
   }
 
   // Right page block (MorphTarget driven: Closed_Thick, Open_Thin, Open_Thick)

@@ -25,7 +25,7 @@ function openBody(atlas, dims) {
   const end = curve[SEGMENTS];
 
   for (const dir of [-1, 1]) {
-    const cx = dir * w / 2;
+    const cx = dir * (w / 2 + g);
     const art = dir < 0 ? 'front' : 'back';
     const x0 = dir < 0 ? -w - g : g;
     const side = flat(atlas, 'cover:side');

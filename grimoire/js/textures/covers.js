@@ -258,8 +258,7 @@ export function createSpineCoverTexture() {
   const bands = [0.14, 0.28, 0.72, 0.86];
   bands.forEach(f => {
     const y = H * f;
-    ctx.fillRect(10, y - 5, W - 20, 6);
-    ctx.fillRect(18, y + 4, W - 36, 2);
+    ctx.fillRect(4, y - 7, W - 8, 14);
   });
 
   if (state.coverPattern !== 'minimal') {
