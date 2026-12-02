@@ -1,5 +1,6 @@
 // ページ(UI画面)のテクスチャ
 import { state } from '../state.js';
+import { getBookDims } from '../book/dimensions.js';
 import { shadeHex, drawRoundRect, isDarkColor } from './canvas-utils.js';
 import { MAGIC_PAGE_TYPES, drawMagicPage } from './magic.js';
 
@@ -8,8 +9,10 @@ import { MAGIC_PAGE_TYPES, drawMagicPage } from './magic.js';
  */
 export function createPageCanvas(pageData, isLeft, pageNum) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
   canvas.height = 680;
+  // 紙面の縦横比に合わせる(絵が引き伸ばされないように)
+  const dims = getBookDims();
+  canvas.width = Math.round(canvas.height * dims.pageW / dims.pageH);
   const ctx = canvas.getContext('2d');
 
   const W = canvas.width;

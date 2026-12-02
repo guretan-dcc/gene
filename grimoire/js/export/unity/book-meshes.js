@@ -25,9 +25,9 @@ function openBody(atlas, dims) {
   const end = curve[SEGMENTS];
 
   for (const dir of [-1, 1]) {
-    const cx = dir * w / 2;
+    const cx = dir * (w / 2 + g);
     const art = dir < 0 ? 'front' : 'back';
-    const x0 = Math.min(0, dir * w);
+    const x0 = dir < 0 ? -w - g : g;
     const side = flat(atlas, 'cover:side');
     mesh.box([x0, 0, -h / 2], [x0 + w, ct, h / 2], {
       top: flat(atlas, 'cover:top'),
@@ -62,11 +62,10 @@ function openBody(atlas, dims) {
       [edge(0, 0), edge(1, 0), edge(1, end.y), edge(0, end.y)]
     );
   }
-  // 背表紙: 左右の表紙の裏に渡す薄い帯
-  mesh.box([-g, -0.024, -h / 2], [g, 0, h / 2], {
+  // 背表紙: 左右の表紙の間をつなぐ
+  mesh.box([-g, 0, -h / 2], [g, ct, h / 2], {
     top: flat(atlas, 'cover:top'),
     bottom: p => atlas.uv('spine', (p[0] + g) / (2 * g), (h / 2 - p[2]) / h),
-    left: flat(atlas, 'cover:end'), right: flat(atlas, 'cover:end'),
     front: flat(atlas, 'cover:side'), back: flat(atlas, 'cover:side')
   });
   return mesh;
@@ -114,7 +113,7 @@ function openSpread(atlas, dims, index) {
 // 表紙を上にして寝かせた本。中心が原点にくるようにずらす
 function closedBook(atlas, dims) {
   const mesh = new UvMesh();
-  const { w, h, t, coverThick: ct, pageW, pageH } = dims;
+  const { w, h, t, coverThick: ct, closedPageW: pageW, pageH } = dims;
   const left = -w / 2;
   const right = w / 2;
   const coverFaces = side => ({
@@ -160,7 +159,7 @@ export function buildBookMeshes(atlas) {
     ],
     // 開いた本を覆う当たり判定
     collider: {
-      size: [dims.w * 2, dims.coverThick + dims.halfT + 0.2, dims.h],
+      size: [(dims.w + dims.gutter) * 2, dims.coverThick + dims.halfT + 0.2, dims.h],
       center: [0, (dims.coverThick + dims.halfT + 0.2) / 2, 0]
     }
   };

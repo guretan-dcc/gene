@@ -44,7 +44,7 @@ export function buildPageBlockGeometryWithMorphs(dims, isLeft, segX) {
       const vFrac = Math.max(0, Math.min(1, by + 0.5));
 
       if (!isOpen) {
-        arr[i * 3] = dirSign * u * dims.pageW;
+        arr[i * 3] = dirSign * u * dims.closedPageW;
         arr[i * 3 + 1] = vFrac * stackT;
         arr[i * 3 + 2] = bz;
       } else {
@@ -107,7 +107,7 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
         : (bx + dims.pageW * 0.5) / dims.pageW;
 
       if (!isOpen) {
-        arr[i * 3] = dirSign * u * dims.pageW;
+        arr[i * 3] = dirSign * u * dims.closedPageW;
         arr[i * 3 + 1] = stackT + lift;
         arr[i * 3 + 2] = bz;
       } else {

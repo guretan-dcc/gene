@@ -6,7 +6,6 @@ export const rig = {
   bookRoot: undefined,
   spineRig: undefined,
   spineBoxMesh: undefined,
-  hingeMesh: undefined,
   leftCoverPivot: undefined,
   rightCoverPivot: undefined,
   leftBlockMesh: undefined,

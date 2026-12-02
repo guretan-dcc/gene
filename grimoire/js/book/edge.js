@@ -20,7 +20,7 @@ function edgePoint(dims, ratio, open, v) {
   const stackT = lerp(dims.minT, dims.maxT, ratio);
   return {
     // 小口は上ほど内側に斜めになる
-    x: lerp(dims.pageW, lerp(thin.x, thick.x, ratio), open) - open * foreEdgeSlant(stackT, 1) * v,
+    x: lerp(dims.closedPageW, lerp(thin.x, thick.x, ratio), open) - open * foreEdgeSlant(stackT, 1) * v,
     y: v * lerp(stackT, lerp(thin.y, thick.y, ratio), open)
   };
 }

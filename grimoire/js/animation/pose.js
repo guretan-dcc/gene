@@ -59,6 +59,13 @@ export function applyPageStackShapeKeys(dims, open) {
     rig.rightPageMesh.morphTargetInfluences[i] = wRight[i];
   }
 
+  // 表紙が離れた分、ページの束と紙面は綴じ目の中心に戻す(ページは離れない)
+  const pageGap = dims.gutter * (1 - Math.sin((1 - open) * Math.PI * 0.5));
+  rig.leftBlockMesh.position.x = pageGap;
+  rig.leftPageMesh.position.x = pageGap;
+  rig.rightBlockMesh.position.x = -pageGap;
+  rig.rightPageMesh.position.x = -pageGap;
+
   // Sync side page-layer stripe density with stack thickness (anchored at bottom cover)
   if (rig.leftEdgeTex) {
     rig.leftEdgeTex.repeat.set(1, Math.max(0.35, leftT * 4.2));
@@ -72,9 +79,10 @@ export function applyPageStackShapeKeys(dims, open) {
   rig.tabMeshes.forEach((pair, i) => {
     if (i >= tabSpreads.length) return;
     const at = getTabPlacement(dims, open, i, tabSpreads, state.spreadVisual, state.spreads.length);
+    const tabGap = dims.gutter * (1 - Math.sin((1 - open) * Math.PI * 0.5));
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
-    (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
+    (at.left ? pair.left : pair.right).position.set(at.x + (at.left ? tabGap : -tabGap), at.y, at.z);
   });
 
   // Keep turning page hinge anchored at spine seamY
@@ -154,20 +162,17 @@ export function updateBookPose() {
   const foldAngle = (1.0 - open) * (Math.PI * 0.5);
   const sinA = Math.sin(foldAngle);
 
-  rig.leftCoverPivot.position.set(-dims.halfT * sinA, 0, 0);
+  // 開くと背表紙が広がり、表紙が左右に離れる(閉じているときは0)
+  const gap = dims.gutter * (1 - sinA);
+  rig.leftCoverPivot.position.set(-dims.halfT * sinA - gap, 0, 0);
   rig.leftCoverPivot.rotation.z = -foldAngle;
 
-  rig.rightCoverPivot.position.set(dims.halfT * sinA, 0, 0);
+  rig.rightCoverPivot.position.set(dims.halfT * sinA + gap, 0, 0);
   rig.rightCoverPivot.rotation.z = foldAngle;
 
   if (rig.spineBoxMesh) {
-    rig.spineBoxMesh.visible = sinA > 0.015;
-    rig.spineBoxMesh.scale.set(Math.max(0.001, sinA), 1, 1);
-  }
-  // 開いたときは、表紙の裏の綴じ目に背表紙の帯を見せる(表紙やページは動かさない)
-  if (rig.hingeMesh) {
-    rig.hingeMesh.visible = sinA < 0.98;
-    rig.hingeMesh.scale.set(Math.max(0.001, 1 - sinA), 1, 1);
+    rig.spineBoxMesh.visible = true;
+    rig.spineBoxMesh.scale.set((dims.spineFullW * sinA + gap * 2) / dims.spineFullW, 1, 1);
   }
 
   rig.spineRig.rotation.z = -foldAngle;
