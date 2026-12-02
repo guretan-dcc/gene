@@ -22,8 +22,8 @@ export function getBookDims() {
   const seamY = minT * 0.78;
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
-  // 開いたときの背表紙の幅の半分。開くと背表紙が広がり、表紙は左右に離れる(全体は表紙2枚+背表紙)
-  const gutter = spineFullW * 0.5;
+  // 背表紙の面(綴じ目の中心)から、表紙の内側の縁までの距離。背表紙と一緒に回るので、開閉で変わらない
+  const gutter = halfT;
   // 閉じたときのページの幅。開くと綴じ目の中心から小口まで、背表紙の半分だけ長くなる
   const closedPageW = w - 0.14;
   const pageW = closedPageW + gutter;

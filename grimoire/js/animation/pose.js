@@ -62,9 +62,9 @@ export function applyPageStackShapeKeys(dims, open) {
   // 表紙が離れた分、ページの束と紙面は綴じ目の中心に戻す(ページは離れない)
   // 束は表紙と一緒に傾いているので、離れた分は傾きを打ち消す向きでずらす
   const fold = (1 - open) * Math.PI * 0.5;
-  const pageGap = dims.gutter * (1 - Math.sin(fold));
-  // 綴じ目で左右のページが少し重なるようにして、隙間から背表紙が見えないようにする
-  const gx = pageGap * Math.cos(fold) + 0.05 * (1 - Math.sin(fold));
+  // 開くほど、束の根元は表紙の縁から背表紙の中心へ移る。左右が少し重なるようにして、綴じ目に隙間を作らない
+  const pageGap = (dims.gutter + 0.05) * (1 - Math.sin(fold));
+  const gx = pageGap * Math.cos(fold);
   const gy = pageGap * Math.sin(fold);
   rig.leftBlockMesh.position.set(gx, gy, 0);
   rig.leftPageMesh.position.set(gx, gy, 0);
@@ -166,17 +166,16 @@ export function updateBookPose() {
   const foldAngle = (1.0 - open) * (Math.PI * 0.5);
   const sinA = Math.sin(foldAngle);
 
-  // 開くと背表紙が広がり、表紙が左右に離れる(閉じているときは0)
-  const gap = dims.gutter * (1 - sinA);
-  rig.leftCoverPivot.position.set(-dims.halfT * sinA - gap, 0, 0);
+  // 表紙の縁は背表紙の面から一定の距離にあり、背表紙と一緒に回る
+  rig.leftCoverPivot.position.set(-dims.gutter, 0, 0);
   rig.leftCoverPivot.rotation.z = -foldAngle;
 
-  rig.rightCoverPivot.position.set(dims.halfT * sinA + gap, 0, 0);
+  rig.rightCoverPivot.position.set(dims.gutter, 0, 0);
   rig.rightCoverPivot.rotation.z = foldAngle;
 
   if (rig.spineBoxMesh) {
     rig.spineBoxMesh.visible = true;
-    rig.spineBoxMesh.scale.set((dims.spineFullW * sinA + gap * 2) / dims.spineFullW, 1, 1);
+    rig.spineBoxMesh.scale.set(1, 1, 1);
   }
 
   rig.spineRig.rotation.z = -foldAngle;
