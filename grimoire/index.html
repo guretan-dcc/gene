@@ -343,6 +343,16 @@
           </button>
         </div>
 
+        <!-- Open Scrub Inspector -->
+        <div class="space-y-2 pt-3 border-t border-neutral-100">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-neutral-500">開閉確認 (開き具合を手動)</span>
+            <span id="val-open-scrub" class="text-[11px] text-neutral-500 tabular-nums">100%</span>
+          </div>
+          <input id="ctrl-open-scrub" type="range" min="0" max="1" step="0.01" value="1"
+            class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+        </div>
+
         <!-- Shape Key Scrub Inspector -->
         <div class="space-y-2 pt-3 border-t border-neutral-100">
           <div class="flex items-center justify-between">

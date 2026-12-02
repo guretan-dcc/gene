@@ -82,6 +82,13 @@ export function animate(now) {
       state.openCurrent = state.openTarget;
     }
     poseDirty = true;
+    // 開閉スライダーを今の開き具合に合わせる(つまみを動かしている間は触らない)
+    const openScrub = document.getElementById('ctrl-open-scrub');
+    if (openScrub && document.activeElement !== openScrub) {
+      openScrub.value = String(state.openCurrent);
+      const label = document.getElementById('val-open-scrub');
+      if (label) label.textContent = `${Math.round(state.openCurrent * 100)}%`;
+    }
   }
 
   // Smooth stack thickness transition when jumping spreads via the editor tab

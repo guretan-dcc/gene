@@ -2,7 +2,7 @@
 import { state, camOrbit, flipAnim } from '../state.js';
 import { getBookDims } from '../book/dimensions.js';
 import { buildBook } from '../book/build.js';
-import { refreshPageTextures, applyPageStackShapeKeys, applyTurningShapeKeys } from '../animation/pose.js';
+import { refreshPageTextures, updateBookPose, applyPageStackShapeKeys, applyTurningShapeKeys } from '../animation/pose.js';
 import { prepareTurningTextures, endManualScrub, startPageFlip } from '../animation/flip.js';
 import { updateNavUI, toggleBookOpen, randomizeBook, syncPageEditorFromState } from './panels.js';
 import { exportCanvasPNG, exportSpreadTexture } from '../export/image.js';
@@ -134,6 +134,18 @@ export function bindUI() {
   document.getElementById('btn-export-png-bg').addEventListener('click', () => exportCanvasPNG(false));
   document.getElementById('btn-export-obj').addEventListener('click', exportOBJ);
   document.getElementById('btn-export-spread-tex').addEventListener('click', exportSpreadTexture);
+
+  // 開き具合を手動で動かして、開閉の途中を確認する
+  document.getElementById('ctrl-open-scrub').addEventListener('input', e => {
+    if (flipAnim.active) return;
+    const v = parseFloat(e.target.value);
+    if (v < 0.92) endManualScrub();
+    state.openTarget = v;
+    state.openCurrent = v;
+    document.getElementById('val-open-scrub').textContent = `${Math.round(v * 100)}%`;
+    updateBookPose();
+    updateNavUI();
+  });
 
   // Manual Shape Key scrub test for inspecting Turn_00..Turn_100 frame-by-frame
   document.getElementById('ctrl-flip-scrub').addEventListener('input', e => {
