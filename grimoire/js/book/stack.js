@@ -1,39 +1,73 @@
 // 紙の束の形。開き具合と束の厚みから、束の中の点の位置を決める
-import { sampleOpenPageCurve, evalCurveAt } from './curves.js';
+import { PAGE_ARCH_AMP } from '../config.js';
+import { solveArchSlope } from './arch.js';
 
 export const STACK_SEGMENTS = 10;
 
 /**
- * 表紙の座標系(綴じ目側の角が原点、紙は dir の向きに伸びる。左が -1、右が +1)での束の中の1点。
- *   u: 紙の根元(0)〜小口(1)   v: 束の一番下(0)〜一番上(1)
- *   open: 開き具合(0 閉じる 〜 1 開く)   stackT: 束の厚み
- *   curve: sampleOpenPageCurve の結果
+ * 開き具合 open と束の厚み stackT での、束の形(表紙の座標系。綴じ目側の角が原点、紙は外側へ伸びる)。
  *
- * - 紙の長さは開いても閉じても同じで、伸びない
- * - 一番上の紙の根元は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
+ * - 小口(端の面)は、どの開き具合でも表紙に垂直で、高さは束の厚みのまま。大きさも形も変わらない
+ * - 紙の長さは開いても閉じても pageW のまま。伸びない(開くと、小口は表紙の端から綴じ目の側へ入る)
+ * - 一番上の紙の根元(綴じ目)は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
  *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
- * - 一番下の紙の根元は表紙の面の上を滑る(表紙から浮かない)
- * - dims.fan で、開いたときの根元の寄せ方を決める。0 は背表紙の面に並ぶだけ(小口が斜めになり、
- *   一番下の紙は閉じたときと同じ余白)、1 は全部の紙が綴じ目の1点から扇のように出る(小口は垂直で、全体が中央寄り)
+ * - 一番下の紙は表紙の上に載ったまま、根元は表紙の角(背表紙の面の端)にある。浮かない
+ * - dims.fan で、開いたときの綴じ目の位置を決める。0 は束の厚みなり(厚い側が内側に入る)、1 は中央
+ *
+ * 一番上の紙は、長さ pageW の曲線を根元から積分して作る。根元の向きは、小口の上端がちょうど
+ * 束の厚みの高さに来るように決める。だから紙の長さは必ず pageW になる。
  */
-export function stackPoint(dims, dir, open, stackT, curve, u, v) {
+export function stackProfile(dims, open, stackT) {
   const fold = (1 - open) * Math.PI * 0.5;
   const sinF = Math.sin(fold);
   const cosF = Math.cos(fold);
-  // 開いた状態に近づく割合。小口の高さが束の厚みから大きくずれないように、折れ角の sin で決める
+  // 開いた状態に近づく割合
   const bend = 1 - sinF;
-  const pt = evalCurveAt(curve, u);
-  // 一番上の紙の根元(背表紙の面に沿った、綴じ目の角からの距離)と、一番下の紙の根元(表紙の面に沿った距離)
+
+  // 一番上の紙の根元(綴じ目): 背表紙の面に沿った位置を表紙の座標に直したもの。seam は綴じ目で持ち上がる高さ
   const sTop = topBase(dims, open, stackT);
-  const slide = bend * dims.fan * dims.gutter;
-  const flatX = u * dims.pageW;
-  // 開いたとき一番上の紙が綴じ目で持ち上がる高さ(背表紙の面に垂直な向き)
-  const seam = bend * dims.seamY * v;
-  const bodyX = flatX + bend * v * (pt.x - flatX);
-  const bodyY = bend * v * (pt.y - dims.seamY);
+  const seam = bend * dims.seamY;
+  const baseX = -sTop * cosF + seam * sinF;
+  const baseY = sTop * sinF + seam * cosF;
+
+  // 紙の向き: 根元の向き th0 に、弧(中ほどが盛り上がる)を重ねる。
+  // th0 は、小口の上端がちょうど stackT の高さに来るように決める
+  const n = STACK_SEGMENTS;
+  const ds = dims.pageW / n;
+  const amp = PAGE_ARCH_AMP * bend;
+  const th0 = solveArchSlope(dims.pageW, stackT - baseY, amp, n);
+
+  const pts = new Array(n + 1);
+  let x = baseX;
+  let y = baseY;
+  pts[0] = { x, y };
+  for (let i = 0; i < n; i++) {
+    const th = th0 + amp * (1 - 2 * (i + 0.5) / n);
+    x += Math.cos(th) * ds;
+    y += Math.sin(th) * ds;
+    pts[i + 1] = { x, y };
+  }
+  return { pts, endX: pts[n].x, stackT };
+}
+
+/**
+ * 表紙の座標系での束の中の1点。紙は dir の向きに伸びる(左が -1、右が +1)。
+ *   u: 紙の根元(0)〜小口(1)   v: 束の一番下(0)〜一番上(1)
+ */
+export function stackPoint(profile, dir, u, v) {
+  const n = profile.pts.length - 1;
+  const f = Math.max(0, Math.min(1, u)) * n;
+  const i0 = Math.min(n - 1, Math.floor(f));
+  const k = f - i0;
+  const a = profile.pts[i0];
+  const b = profile.pts[i0 + 1];
+  const topX = a.x + (b.x - a.x) * k;
+  const topY = a.y + (b.y - a.y) * k;
+  // 一番下の紙は表紙の上に平らに載り、小口の位置は上の紙とそろえる。間の紙は上下の紙の間を等分する
+  const bottomX = u * profile.endX;
   return {
-    x: dir * (-((1 - v) * slide + v * sTop * cosF) + seam * sinF + bodyX),
-    y: v * sTop * sinF + seam * cosF + bodyY
+    x: dir * ((1 - v) * bottomX + v * topX),
+    y: v * topY
   };
 }
 
@@ -51,8 +85,7 @@ export function valleyPoint(dims, open, leftT) {
 
 // 小口の点(外側を正とした距離と高さ)
 export function stackEdgePoint(dims, open, stackT, v) {
-  const curve = sampleOpenPageCurve(STACK_SEGMENTS, stackT, dims);
-  return stackPoint(dims, 1, open, stackT, curve, 1, v);
+  return stackPoint(stackProfile(dims, open, stackT), 1, 1, v);
 }
 
 /**
@@ -60,10 +93,10 @@ export function stackEdgePoint(dims, open, stackT, v) {
  */
 export function applyStackShape(geo, dims, dir, open, stackT) {
   const { u, v, z, lift } = geo.userData.stack;
-  const curve = sampleOpenPageCurve(STACK_SEGMENTS, stackT, dims);
+  const profile = stackProfile(dims, open, stackT);
   const pos = geo.attributes.position;
   for (let i = 0; i < u.length; i++) {
-    const p = stackPoint(dims, dir, open, stackT, curve, u[i], v[i]);
+    const p = stackPoint(profile, dir, u[i], v[i]);
     pos.array[i * 3] = p.x;
     pos.array[i * 3 + 1] = p.y + lift;
     pos.array[i * 3 + 2] = z[i];
@@ -80,10 +113,10 @@ export function applyStackShape(geo, dims, dir, open, stackT) {
 export function buildStackKeys(geo, dims, dir) {
   const { u, v, z, lift } = geo.userData.stack;
   const make = (open, stackT) => {
-    const curve = sampleOpenPageCurve(STACK_SEGMENTS, stackT, dims);
+    const profile = stackProfile(dims, open, stackT);
     const arr = new Float32Array(u.length * 3);
     for (let i = 0; i < u.length; i++) {
-      const p = stackPoint(dims, dir, open, stackT, curve, u[i], v[i]);
+      const p = stackPoint(profile, dir, u[i], v[i]);
       arr[i * 3] = p.x;
       arr[i * 3 + 1] = p.y + lift;
       arr[i * 3 + 2] = z[i];

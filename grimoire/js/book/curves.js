@@ -3,29 +3,6 @@ import { PAGE_ARCH_AMP } from '../config.js';
 import { getStackSlope } from './dimensions.js';
 
 /**
- * Integrates a constant-arc-length open page curve of exact length pageW.
- * Guarantees UV coordinates stay 1:1 with paper distance (zero texture stretch).
- */
-export function sampleOpenPageCurve(segX, stackT, dims) {
-  const slope = getStackSlope(stackT, dims);
-  const ds = dims.pageW / segX;
-  const pts = new Array(segX + 1);
-  let x = 0;
-  let y = dims.seamY;
-  pts[0] = { x, y, theta: slope + PAGE_ARCH_AMP };
-
-  for (let i = 0; i < segX; i++) {
-    const sMid = (i + 0.5) / segX;
-    const thetaMid = slope + PAGE_ARCH_AMP * (1 - 2 * sMid);
-    x += Math.cos(thetaMid) * ds;
-    y += Math.sin(thetaMid) * ds;
-    const sEnd = (i + 1) / segX;
-    pts[i + 1] = { x, y, theta: slope + PAGE_ARCH_AMP * (1 - 2 * sEnd) };
-  }
-  return pts;
-}
-
-/**
  * Integrates a constant-arc-length turning page curve at progress p in [0, 1].
  * At p=0 it matches the right open page arch exactly; at p=1 it mirrors onto the left arch.
  */

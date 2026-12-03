@@ -1,8 +1,7 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { sampleOpenPageCurve } from '../../book/curves.js';
-import { stackPoint } from '../../book/stack.js';
+import { stackPoint, stackProfile } from '../../book/stack.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
@@ -22,7 +21,7 @@ function openBody(atlas, dims) {
   const mesh = new UvMesh();
   const { w, h, coverThick: ct, pageH, halfT, gutter: g } = dims;
   // 束は真ん中あたりの厚み(左右が同じ)。座標は本の中心が原点で、y は表紙の下面が 0
-  const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims);
+  const profile = stackProfile(dims, 1, halfT);
 
   for (const dir of [-1, 1]) {
     const cx = dir * (w / 2 + g);
@@ -39,7 +38,7 @@ function openBody(atlas, dims) {
 
     // 束の中の点。v は 0 が一番下、1 が一番上。上の面は紙面と同じ高さにする(隙間から表紙が見えないように)
     const at = (u, v) => {
-      const p = stackPoint(dims, dir, 1, halfT, curve, u, v);
+      const p = stackPoint(profile, dir, u, v);
       return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
     };
     // 側面の縞の高さ。v は一番厚いときを1とする(積み重なりの縞の間隔をそろえる)
@@ -59,7 +58,7 @@ function openBody(atlas, dims) {
         );
       }
     }
-    // 小口(斜めの面)
+    // 小口(表紙に垂直な面)
     const [bx, by] = at(1, 0);
     const [tx, ty] = at(1, 1);
     mesh.quad(
@@ -81,13 +80,13 @@ function openBody(atlas, dims) {
 function openSpread(atlas, dims, index) {
   const mesh = new UvMesh();
   const { coverThick: ct, pageH, halfT, gutter: g } = dims;
-  const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims);
+  const profile = stackProfile(dims, 1, halfT);
 
   for (const dir of [-1, 1]) {
     const cell = `page${index * 2 + (dir < 0 ? 0 : 1)}`;
     // 紙面の点(一番上の紙)。外側を正とした距離 ox と、表紙の下面からの高さ y
     const top = u => {
-      const p = stackPoint(dims, dir, 1, halfT, curve, u, 1);
+      const p = stackPoint(profile, dir, u, 1);
       return { ox: dir * p.x, x: dir * g + p.x, y: ct + p.y + PAGE_LIFT };
     };
     for (let i = 0; i < SEGMENTS; i++) {

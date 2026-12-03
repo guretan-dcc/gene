@@ -1,5 +1,6 @@
 // 本の寸法と左右の厚み
-import { STACK_MIN_FRAC } from '../config.js';
+import { STACK_MIN_FRAC, PAGE_ARCH_AMP } from '../config.js';
+import { solveArchSlope } from './arch.js';
 import { state } from '../state.js';
 
 export function getBookDims() {
@@ -44,7 +45,7 @@ export function getStackThicknesses(dims) {
   return { ratio, leftT, rightT, seamY: dims.seamY };
 }
 
+// 開いたとき、束の厚み stackT の一番上の紙の根元の向き(小口の上端が束の厚みの高さに来る向き)
 export function getStackSlope(stackT, dims) {
-  const val = (stackT - dims.seamY) / dims.pageW;
-  return Math.asin(Math.max(-0.48, Math.min(0.48, val)));
+  return solveArchSlope(dims.pageW, stackT - dims.seamY, PAGE_ARCH_AMP);
 }
