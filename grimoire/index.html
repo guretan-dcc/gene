@@ -193,6 +193,16 @@
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
           </div>
 
+          <div class="space-y-1">
+            <div class="flex justify-between items-center">
+              <label for="ctrl-fan" class="text-xs text-neutral-600">ページの中央寄せ</label>
+              <span id="val-fan" class="text-[11px] text-neutral-500 tabular-nums">0.50</span>
+            </div>
+            <input id="ctrl-fan" type="range" min="0" max="1" step="0.05" value="0.50"
+              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+            <p class="text-[10px] leading-snug text-neutral-400">0: 小口が斜めで、下の紙は表紙の端そろえ / 1: 綴じ目から扇状で、小口は垂直</p>
+          </div>
+
           <div class="flex items-center justify-between gap-2">
             <label for="ctrl-corners" class="text-xs text-neutral-600 shrink-0">四隅金具</label>
             <select id="ctrl-corners" class="w-40 bg-neutral-50 border border-neutral-200 rounded-md px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-neutral-500">

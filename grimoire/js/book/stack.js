@@ -10,10 +10,11 @@ export const STACK_SEGMENTS = 10;
  *   curve: sampleOpenPageCurve の結果
  *
  * - 紙の長さは開いても閉じても同じで、伸びない
- * - 紙の根元は背表紙の面に沿って動く。閉じていると表紙に垂直に並び(束の厚み)、
- *   開くにつれて表紙の面に沿って弧を描きながら綴じ目へ集まり、開いたときは全部の紙が綴じ目の1点から扇のように出る
- * - 一番上の紙の根元は、どの開き具合でも左右で同じ点に来る(左右の束の厚みの和が背表紙の幅なので隙間ができない)
- * - 開くと紙は綴じ目から伸びるので、小口は表紙の端より少し内側(背表紙の幅の半分ぶん)に来る
+ * - 一番上の紙の根元は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
+ *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
+ * - 一番下の紙の根元は表紙の面の上を滑る(表紙から浮かない)
+ * - dims.fan で、開いたときの根元の寄せ方を決める。0 は背表紙の面に並ぶだけ(小口が斜めになり、
+ *   一番下の紙は閉じたときと同じ余白)、1 は全部の紙が綴じ目の1点から扇のように出る(小口は垂直で、全体が中央寄り)
  */
 export function stackPoint(dims, dir, open, stackT, curve, u, v) {
   const fold = (1 - open) * Math.PI * 0.5;
@@ -22,26 +23,30 @@ export function stackPoint(dims, dir, open, stackT, curve, u, v) {
   // 開いた状態に近づく割合。小口の高さが束の厚みから大きくずれないように、折れ角の sin で決める
   const bend = 1 - sinF;
   const pt = evalCurveAt(curve, u);
-  // 紙の根元の、綴じ目の角から背表紙の面に沿った距離
-  const base = (1 - bend) * v * stackT + bend * dims.gutter;
+  // 一番上の紙の根元(背表紙の面に沿った、綴じ目の角からの距離)と、一番下の紙の根元(表紙の面に沿った距離)
+  const sTop = topBase(dims, open, stackT);
+  const slide = bend * dims.fan * dims.gutter;
   const flatX = u * dims.pageW;
   // 開いたとき一番上の紙が綴じ目で持ち上がる高さ(背表紙の面に垂直な向き)
   const seam = bend * dims.seamY * v;
   const bodyX = flatX + bend * v * (pt.x - flatX);
   const bodyY = bend * v * (pt.y - dims.seamY);
   return {
-    x: dir * (-base * cosF + seam * sinF + bodyX),
-    y: base * sinF + seam * cosF + bodyY
+    x: dir * (-((1 - v) * slide + v * sTop * cosF) + seam * sinF + bodyX),
+    y: v * sTop * sinF + seam * cosF + bodyY
   };
+}
+
+// 一番上の紙の根元の、背表紙の面に沿った距離。左右の束の厚みの和が背表紙の幅なので、左右の和は常に背表紙の幅になる
+function topBase(dims, open, stackT) {
+  const bend = 1 - Math.sin((1 - open) * Math.PI * 0.5);
+  return (1 - bend * dims.fan) * stackT + bend * dims.fan * dims.gutter;
 }
 
 // 綴じ目(左右の束の一番上の紙が出会う点)の、背表紙の面に沿った位置(本の中心が 0)と高さ
 export function valleyPoint(dims, open, leftT) {
   const bend = 1 - Math.sin((1 - open) * Math.PI * 0.5);
-  return {
-    x: -dims.gutter + (1 - bend) * leftT + bend * dims.gutter,
-    y: bend * dims.seamY
-  };
+  return { x: -dims.gutter + topBase(dims, open, leftT), y: bend * dims.seamY };
 }
 
 // 小口の点(外側を正とした距離と高さ)

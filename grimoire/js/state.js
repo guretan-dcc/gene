@@ -12,6 +12,7 @@ export const state = {
   coverPattern: 'arcane',
   emblem: 'compass',
   thickness: 0.4,
+  pageFan: 0.5, // 開いたとき紙の根元をどれだけ綴じ目に寄せるか(0 表紙の端そろえ 〜 1 綴じ目から扇状)
   openTarget: 1.0,
   openCurrent: 1.0,
   tabs: true,

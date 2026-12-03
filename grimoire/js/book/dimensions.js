@@ -24,11 +24,12 @@ export function getBookDims() {
   const spineFullW = t + coverThick * 2;
   // 背表紙の面(綴じ目の中心)から、表紙の内側の縁までの距離。背表紙と一緒に回るので、開閉で変わらない
   const gutter = halfT;
-  // ページの長さ(根元から小口まで)。開いても閉じても変わらない
-  const pageW = w - 0.14;
+  // ページの長さ(根元から小口まで)。開いても閉じても変わらない。閉じたときの余白は天地(h - pageH)の片側と同じ
+  const pageW = w - 0.09;
   const closedPageW = pageW;
   const pageH = h - 0.18;
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH };
+  const fan = Math.max(0, Math.min(1, Number.isFinite(state.pageFan) ? state.pageFan : 0.5));
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan };
 }
 
 /**
