@@ -2,7 +2,7 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope } from '../book/dimensions.js';
-import { applyStackShape, seamHeight } from '../book/stack.js';
+import { applyStackShape, valleyPoint } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -60,7 +60,8 @@ export function applyPageStack(dims, open) {
 
   // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)に合わせる
   if (rig.turningPageGroup) {
-    rig.turningPageGroup.position.set(leftT - dims.gutter, seamHeight(dims, open) + 0.009, 0);
+    const valley = valleyPoint(dims, open, leftT);
+    rig.turningPageGroup.position.set(valley.x, valley.y + 0.009, 0);
   }
 
   updateShapeKeyReadout(open, leftT, rightT, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);
