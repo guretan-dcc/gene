@@ -2,11 +2,6 @@
 import { PAGE_ARCH_AMP } from '../config.js';
 import { getStackSlope } from './dimensions.js';
 
-// 開いた本の小口(外側の端)は、上の紙ほど内側で終わって斜めになる。u は 0(綴じ目)〜1(小口)
-export function foreEdgeSlant(stackT, u) {
-  return 0.45 * stackT * u * u;
-}
-
 /**
  * Integrates a constant-arc-length open page curve of exact length pageW.
  * Guarantees UV coordinates stay 1:1 with paper distance (zero texture stretch).

@@ -1,6 +1,7 @@
 // シェイプキー(MorphTarget)付きのメッシュ
 import { TURN_STAGE_COUNT } from '../config.js';
-import { sampleOpenPageCurve, sampleTurnPageCurve, evalCurveAt, foreEdgeSlant } from './curves.js';
+import { sampleTurnPageCurve, evalCurveAt } from './curves.js';
+import { applyStackShape, buildStackKeys } from './stack.js';
 
 /**
  * Computes exact smooth vertex normals for a morph target position array.
@@ -16,132 +17,55 @@ export function computeMorphNormals(baseGeo, targetPosArray) {
 }
 
 /**
- * Builds a left or right page block with 3 real Shape Keys (MorphTargets):
- *   Basis:        Closed_Thin
- *   morph[0]:     Closed_Thick
- *   morph[1]:     Open_Thin
- *   morph[2]:     Open_Thick
+ * 束の頂点ごとの (u, v, z) を覚えさせ、閉じた薄い形にして、書き出し用のシェイプキーを付ける。
+ * 画面の形は stack.js の applyStackShape が開き具合ごとに作る(キーでは途中の形を正確に作れないため)。
+ */
+function setupStackGeometry(geo, dims, isLeft, uOf, vOf, lift) {
+  const base = geo.attributes.position;
+  const count = base.count;
+  const u = new Float32Array(count);
+  const v = new Float32Array(count);
+  const z = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    u[i] = uOf(base.array[i * 3]);
+    v[i] = vOf(base.array[i * 3 + 1]);
+    z[i] = base.array[i * 3 + 2];
+  }
+  geo.userData.stack = { u, v, z, lift };
+  const dir = isLeft ? -1 : 1;
+  applyStackShape(geo, dims, dir, 0, dims.minT);
+
+  const { basis, keys } = buildStackKeys(geo, dims, dir);
+  geo.userData.stack.basis = basis;
+  geo.morphAttributes.position = keys.map(k => {
+    const attr = new THREE.BufferAttribute(k.positions, 3);
+    attr.name = k.name;
+    return attr;
+  });
+  geo.morphAttributes.normal = keys.map(k => new THREE.BufferAttribute(computeMorphNormals(geo, k.positions), 3));
+  geo.morphTargetsRelative = false;
+}
+
+/**
+ * Builds a left or right page block. The live shape is set by applyStackShape (stack.js);
+ * Closed_Thick / Open_Thin / Open_Thick are kept as Shape Keys for the GLB export.
  */
 export function buildPageBlockGeometryWithMorphs(dims, isLeft, segX) {
   const geo = new THREE.BoxGeometry(dims.pageW, 1, dims.pageH, segX, 4, 1);
-  const baseSrc = Float32Array.from(geo.attributes.position.array);
-  const count = geo.attributes.position.count;
-  const dirSign = isLeft ? -1 : 1;
-
-  const curveThin = sampleOpenPageCurve(segX, dims.minT, dims);
-  const curveThick = sampleOpenPageCurve(segX, dims.maxT, dims);
-
-  const makePositions = (isOpen, stackT, curvePts) => {
-    const arr = new Float32Array(count * 3);
-    const endX = curvePts ? curvePts[curvePts.length - 1].x : dims.pageW;
-    for (let i = 0; i < count; i++) {
-      const bx = baseSrc[i * 3];
-      const by = baseSrc[i * 3 + 1];
-      const bz = baseSrc[i * 3 + 2];
-      const u = isLeft
-        ? (dims.pageW * 0.5 - bx) / dims.pageW
-        : (bx + dims.pageW * 0.5) / dims.pageW;
-      const vFrac = Math.max(0, Math.min(1, by + 0.5));
-
-      if (!isOpen) {
-        arr[i * 3] = dirSign * u * dims.closedPageW;
-        arr[i * 3 + 1] = vFrac * stackT;
-        arr[i * 3 + 2] = bz;
-      } else {
-        const pt = evalCurveAt(curvePts, u);
-        const topX = pt.x - foreEdgeSlant(stackT, u);
-        arr[i * 3] = dirSign * (u * endX * (1 - vFrac) + topX * vFrac);
-        arr[i * 3 + 1] = vFrac * pt.y;
-        arr[i * 3 + 2] = bz;
-      }
-    }
-    return arr;
-  };
-
-  const posBasis = makePositions(false, dims.minT, null);
-  const posClosedThick = makePositions(false, dims.maxT, null);
-  const posOpenThin = makePositions(true, dims.minT, curveThin);
-  const posOpenThick = makePositions(true, dims.maxT, curveThick);
-
-  geo.setAttribute('position', new THREE.BufferAttribute(posBasis, 3));
-  geo.computeVertexNormals();
-
-  const mClosedThick = new THREE.BufferAttribute(posClosedThick, 3);
-  mClosedThick.name = 'Closed_Thick';
-  const mOpenThin = new THREE.BufferAttribute(posOpenThin, 3);
-  mOpenThin.name = 'Open_Thin';
-  const mOpenThick = new THREE.BufferAttribute(posOpenThick, 3);
-  mOpenThick.name = 'Open_Thick';
-
-  geo.morphAttributes.position = [mClosedThick, mOpenThin, mOpenThick];
-  geo.morphAttributes.normal = [
-    new THREE.BufferAttribute(computeMorphNormals(geo, posClosedThick), 3),
-    new THREE.BufferAttribute(computeMorphNormals(geo, posOpenThin), 3),
-    new THREE.BufferAttribute(computeMorphNormals(geo, posOpenThick), 3)
-  ];
-  geo.morphTargetsRelative = false;
+  const uOf = bx => (isLeft ? (dims.pageW * 0.5 - bx) / dims.pageW : (bx + dims.pageW * 0.5) / dims.pageW);
+  const vOf = by => Math.max(0, Math.min(1, by + 0.5));
+  setupStackGeometry(geo, dims, isLeft, uOf, vOf, 0);
   return geo;
 }
 
 /**
- * Builds a left or right UI page surface with matching 3 Shape Keys (MorphTargets).
+ * Builds a left or right UI page surface (the top of the stack).
  */
 export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
   const geo = new THREE.PlaneGeometry(dims.pageW, dims.pageH, segX, 1);
   geo.rotateX(-Math.PI / 2);
-  const baseSrc = Float32Array.from(geo.attributes.position.array);
-  const count = geo.attributes.position.count;
-  const dirSign = isLeft ? -1 : 1;
-  const lift = 0.004;
-
-  const curveThin = sampleOpenPageCurve(segX, dims.minT, dims);
-  const curveThick = sampleOpenPageCurve(segX, dims.maxT, dims);
-
-  const makePositions = (isOpen, stackT, curvePts) => {
-    const arr = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const bx = baseSrc[i * 3];
-      const bz = baseSrc[i * 3 + 2];
-      const u = isLeft
-        ? (dims.pageW * 0.5 - bx) / dims.pageW
-        : (bx + dims.pageW * 0.5) / dims.pageW;
-
-      if (!isOpen) {
-        arr[i * 3] = dirSign * u * dims.closedPageW;
-        arr[i * 3 + 1] = stackT + lift;
-        arr[i * 3 + 2] = bz;
-      } else {
-        const pt = evalCurveAt(curvePts, u);
-        arr[i * 3] = dirSign * (pt.x - foreEdgeSlant(stackT, u));
-        arr[i * 3 + 1] = pt.y + lift;
-        arr[i * 3 + 2] = bz;
-      }
-    }
-    return arr;
-  };
-
-  const posBasis = makePositions(false, dims.minT, null);
-  const posClosedThick = makePositions(false, dims.maxT, null);
-  const posOpenThin = makePositions(true, dims.minT, curveThin);
-  const posOpenThick = makePositions(true, dims.maxT, curveThick);
-
-  geo.setAttribute('position', new THREE.BufferAttribute(posBasis, 3));
-  geo.computeVertexNormals();
-
-  const mClosedThick = new THREE.BufferAttribute(posClosedThick, 3);
-  mClosedThick.name = 'Closed_Thick';
-  const mOpenThin = new THREE.BufferAttribute(posOpenThin, 3);
-  mOpenThin.name = 'Open_Thin';
-  const mOpenThick = new THREE.BufferAttribute(posOpenThick, 3);
-  mOpenThick.name = 'Open_Thick';
-
-  geo.morphAttributes.position = [mClosedThick, mOpenThin, mOpenThick];
-  geo.morphAttributes.normal = [
-    new THREE.BufferAttribute(computeMorphNormals(geo, posClosedThick), 3),
-    new THREE.BufferAttribute(computeMorphNormals(geo, posOpenThin), 3),
-    new THREE.BufferAttribute(computeMorphNormals(geo, posOpenThick), 3)
-  ];
-  geo.morphTargetsRelative = false;
+  const uOf = bx => (isLeft ? (dims.pageW * 0.5 - bx) / dims.pageW : (bx + dims.pageW * 0.5) / dims.pageW);
+  setupStackGeometry(geo, dims, isLeft, uOf, () => 1, 0.004);
   return geo;
 }
 

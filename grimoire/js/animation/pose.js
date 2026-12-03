@@ -2,7 +2,7 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope } from '../book/dimensions.js';
-import { foreEdgeSlant } from '../book/curves.js';
+import { applyStackShape, seamHeight } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -28,49 +28,17 @@ export function refreshPageTextures() {
 }
 
 /**
- * Drives left/right page stack & UI page meshes purely via GPU MorphTarget weights.
- * Bilinear blend:
- *   Basis = Closed_Thin
- *   [0] Closed_Thick = (1 - open) * r
- *   [1] Open_Thin    = open * (1 - r)
- *   [2] Open_Thick   = open * r
+ * 左右の紙の束(と紙面)を、開き具合と束の厚みから作る。
+ * 紙の長さは変わらず、根元は背表紙の面に沿って並ぶ(形の決め方は book/stack.js)。
  */
-export function applyPageStackShapeKeys(dims, open) {
+export function applyPageStack(dims, open) {
   if (!rig.leftBlockMesh || !rig.rightBlockMesh || !rig.leftPageMesh || !rig.rightPageMesh) return;
 
-  const { ratio, leftT, rightT } = getStackThicknesses(dims);
-  const rLeft = ratio;
-  const rRight = 1 - ratio;
-
-  const wLeft = [
-    (1 - open) * rLeft,
-    open * (1 - rLeft),
-    open * rLeft
-  ];
-  const wRight = [
-    (1 - open) * rRight,
-    open * (1 - rRight),
-    open * rRight
-  ];
-
-  for (let i = 0; i < 3; i++) {
-    rig.leftBlockMesh.morphTargetInfluences[i] = wLeft[i];
-    rig.leftPageMesh.morphTargetInfluences[i] = wLeft[i];
-    rig.rightBlockMesh.morphTargetInfluences[i] = wRight[i];
-    rig.rightPageMesh.morphTargetInfluences[i] = wRight[i];
-  }
-
-  // 表紙が離れた分、ページの束と紙面は綴じ目の中心に戻す(ページは離れない)
-  // 束は表紙と一緒に傾いているので、離れた分は傾きを打ち消す向きでずらす
-  const fold = (1 - open) * Math.PI * 0.5;
-  // 開くほど、束の根元は表紙の縁から背表紙の中心へ移る。左右が少し重なるようにして、綴じ目に隙間を作らない
-  const pageGap = (dims.gutter + 0.05) * (1 - Math.sin(fold));
-  const gx = pageGap * Math.cos(fold);
-  const gy = pageGap * Math.sin(fold);
-  rig.leftBlockMesh.position.set(gx, gy, 0);
-  rig.leftPageMesh.position.set(gx, gy, 0);
-  rig.rightBlockMesh.position.set(-gx, gy, 0);
-  rig.rightPageMesh.position.set(-gx, gy, 0);
+  const { leftT, rightT } = getStackThicknesses(dims);
+  applyStackShape(rig.leftBlockMesh.geometry, dims, -1, open, leftT);
+  applyStackShape(rig.leftPageMesh.geometry, dims, -1, open, leftT);
+  applyStackShape(rig.rightBlockMesh.geometry, dims, 1, open, rightT);
+  applyStackShape(rig.rightPageMesh.geometry, dims, 1, open, rightT);
 
   // Sync side page-layer stripe density with stack thickness (anchored at bottom cover)
   if (rig.leftEdgeTex) {
@@ -87,15 +55,15 @@ export function applyPageStackShapeKeys(dims, open) {
     const at = getTabPlacement(dims, open, i, tabSpreads, state.spreadVisual, state.spreads.length);
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
-    (at.left ? pair.left : pair.right).position.set(at.x + (at.left ? gx : -gx), at.y + gy, at.z);
+    (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
   });
 
-  // Keep turning page hinge anchored at spine seamY
+  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)に合わせる
   if (rig.turningPageGroup) {
-    rig.turningPageGroup.position.set(0, dims.seamY + 0.009, 0);
+    rig.turningPageGroup.position.set(leftT - dims.gutter, seamHeight(dims, open) + 0.009, 0);
   }
 
-  updateShapeKeyReadout(wLeft, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);
+  updateShapeKeyReadout(open, leftT, rightT, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);
 }
 
 export function getActiveTurnProgress() {
@@ -136,21 +104,16 @@ export function applyTurningShapeKeys(p) {
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
   const dims = getBookDims();
   const { leftT, rightT } = getStackThicknesses(dims);
-  // 小口は上の紙ほど内側で終わるので、めくる紙の長さを今の束の厚みに合わせる(紙が立っているときは影響しない)
-  const turnT = rightT * (1 - clamped) + leftT * clamped;
-  const lengthScale = (dims.pageW - foreEdgeSlant(turnT, 1)) / dims.pageW;
-  rig.turningFrontMesh.scale.x = lengthScale;
-  rig.turningBackMesh.scale.x = lengthScale;
   const slopeMid = getStackSlope(dims.halfT, dims);
   const slopeRight = getStackSlope(rightT, dims);
   const slopeLeft = getStackSlope(leftT, dims);
   rig.turningPageGroup.rotation.z = (slopeRight - slopeMid) * (1 - clamped) - (slopeLeft - slopeMid) * clamped;
 }
 
-export function updateShapeKeyReadout(wLeft, turnP) {
+export function updateShapeKeyReadout(open, leftT, rightT, turnP) {
   const box = document.getElementById('shapekey-readout');
   if (!box) return;
-  const stackLine = `LeftStack: Closed_Thick ${wLeft[0].toFixed(2)} | Open_Thin ${wLeft[1].toFixed(2)} | Open_Thick ${wLeft[2].toFixed(2)}`;
+  const stackLine = `Stack: 開き ${Math.round(open * 100)}% | 厚み 左 ${leftT.toFixed(2)} / 右 ${rightT.toFixed(2)}`;
   let turnLine = 'TurnPage: 待機中 (非表示)';
   if (turnP !== null && rig.turningFrontMesh) {
     const names = ['Turn_17', 'Turn_33', 'Turn_50', 'Turn_67', 'Turn_83', 'Turn_100'];
@@ -188,5 +151,5 @@ export function updateBookPose() {
   rig.spineRig.position.x = -dims.w * 0.5 * sinA;
   rig.spineRig.position.y = 0;
 
-  applyPageStackShapeKeys(dims, open);
+  applyPageStack(dims, open);
 }

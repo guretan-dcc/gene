@@ -2,7 +2,7 @@
 import { state, camOrbit, flipAnim } from '../state.js';
 import { getBookDims } from '../book/dimensions.js';
 import { buildBook } from '../book/build.js';
-import { refreshPageTextures, updateBookPose, applyPageStackShapeKeys, applyTurningShapeKeys } from '../animation/pose.js';
+import { refreshPageTextures, updateBookPose, applyPageStack, applyTurningShapeKeys } from '../animation/pose.js';
 import { prepareTurningTextures, endManualScrub, startPageFlip } from '../animation/flip.js';
 import { updateNavUI, toggleBookOpen, randomizeBook, syncPageEditorFromState } from './panels.js';
 import { exportCanvasPNG, exportSpreadTexture } from '../export/image.js';
@@ -182,7 +182,7 @@ export function bindUI() {
     if (valEl) valEl.textContent = `${Math.round(p * 100)}%`;
 
     applyTurningShapeKeys(p);
-    applyPageStackShapeKeys(getBookDims(), state.openCurrent);
+    applyPageStack(getBookDims(), state.openCurrent);
   });
 
   document.getElementById('btn-copy-json').addEventListener('click', copyJSON);

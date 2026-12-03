@@ -1,6 +1,7 @@
 // 本全体の組み立て
 import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
+import { STACK_SEGMENTS } from './stack.js';
 import { buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs, buildTurningPageGeometryWithMorphs } from './geometry.js';
 import { makeToonMat } from './materials.js';
 import { disposeObject3D, addCartoonCorners, addSimpleMetalEmblem } from './details.js';
@@ -42,7 +43,7 @@ export function buildBook() {
   rig.tabMeshes = [];
 
   const dims = getBookDims();
-  const segX = 10;
+  const segX = STACK_SEGMENTS;
 
   rig.bookRoot = new THREE.Group();
   rig.bookRoot.name = 'BookRoot';
@@ -65,16 +66,12 @@ export function buildBook() {
       color: new THREE.Color('#e3ded4'),
       map: edgeTex,
       gradientMap: rig.toonGradientTex,
-      flatShading: state.flatShading,
-      morphTargets: true,
-      morphNormals: true
+      flatShading: state.flatShading
     });
     const capMat = new THREE.MeshToonMaterial({
       color: new THREE.Color(shadeHex(state.paperColor, -10)),
       gradientMap: rig.toonGradientTex,
-      flatShading: state.flatShading,
-      morphTargets: true,
-      morphNormals: true
+      flatShading: state.flatShading
     });
     // BoxGeometry group order: +X, -X, +Y (top), -Y (bottom), +Z, -Z
     return [sideMat, sideMat, capMat, capMat, sideMat, sideMat];
@@ -169,19 +166,17 @@ export function buildBook() {
     addSimpleMetalEmblem(frontExteriorGroup, metalMat, coverMat, state.emblem, dims.h);
   }
 
-  // Left page block (MorphTarget driven: Closed_Thick, Open_Thin, Open_Thick)
+  // Left page block (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
   const leftBlockGeo = buildPageBlockGeometryWithMorphs(dims, true, segX);
   rig.leftBlockMesh = new THREE.Mesh(leftBlockGeo, leftBlockMats);
   rig.leftBlockMesh.name = 'LeftPageStack';
   rig.leftCoverPivot.add(rig.leftBlockMesh);
 
-  // Left UI page surface (MorphTarget driven: Closed_Thick, Open_Thin, Open_Thick)
+  // Left UI page surface (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
   const leftPageGeo = buildPageSurfaceGeometryWithMorphs(dims, true, segX);
   const leftPageMat = new THREE.MeshToonMaterial({
     color: new THREE.Color('#e8e3da'),
-    gradientMap: rig.toonGradientTex,
-    morphTargets: true,
-    morphNormals: true
+    gradientMap: rig.toonGradientTex
   });
   rig.leftPageMesh = new THREE.Mesh(leftPageGeo, leftPageMat);
   rig.leftPageMesh.name = 'LeftPageUI';
@@ -219,19 +214,17 @@ export function buildBook() {
     addCartoonCorners(backExteriorGroup, dims.w, dims.h, metalMat, state.corners);
   }
 
-  // Right page block (MorphTarget driven: Closed_Thick, Open_Thin, Open_Thick)
+  // Right page block (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
   const rightBlockGeo = buildPageBlockGeometryWithMorphs(dims, false, segX);
   rig.rightBlockMesh = new THREE.Mesh(rightBlockGeo, rightBlockMats);
   rig.rightBlockMesh.name = 'RightPageStack';
   rig.rightCoverPivot.add(rig.rightBlockMesh);
 
-  // Right UI page surface (MorphTarget driven: Closed_Thick, Open_Thin, Open_Thick)
+  // Right UI page surface (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
   const rightPageGeo = buildPageSurfaceGeometryWithMorphs(dims, false, segX);
   const rightPageMat = new THREE.MeshToonMaterial({
     color: new THREE.Color('#e8e3da'),
-    gradientMap: rig.toonGradientTex,
-    morphTargets: true,
-    morphNormals: true
+    gradientMap: rig.toonGradientTex
   });
   rig.rightPageMesh = new THREE.Mesh(rightPageGeo, rightPageMat);
   rig.rightPageMesh.name = 'RightPageUI';

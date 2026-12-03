@@ -24,10 +24,9 @@ export function getBookDims() {
   const spineFullW = t + coverThick * 2;
   // 背表紙の面(綴じ目の中心)から、表紙の内側の縁までの距離。背表紙と一緒に回るので、開閉で変わらない
   const gutter = halfT;
-  // 閉じたときのページの幅。開くと綴じ目の中心から小口まで、背表紙の半分だけ長くなる
-  const closedPageW = w - 0.14;
-  // 小口が斜めになる分と、綴じ目で左右が重なる分を足して、開いても紙の外側の余白が広がらないようにする
-  const pageW = closedPageW + gutter + 0.15;
+  // ページの長さ(根元から小口まで)。開いても閉じても変わらない
+  const pageW = w - 0.14;
+  const closedPageW = pageW;
   const pageH = h - 0.18;
   return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH };
 }

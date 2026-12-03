@@ -2,7 +2,7 @@
 import { state, flipAnim } from '../state.js';
 import { getBookDims } from '../book/dimensions.js';
 import { createPageTexture } from '../textures/pages.js';
-import { refreshPageTextures, applyPageStackShapeKeys, applyTurningShapeKeys, updateBookPose } from './pose.js';
+import { refreshPageTextures, applyPageStack, applyTurningShapeKeys, updateBookPose } from './pose.js';
 import { syncPageEditorFromState, updateNavUI } from '../ui/panels.js';
 import { rig } from '../rig.js';
 
@@ -74,7 +74,7 @@ export function startPageFlipTo(targetSpread) {
   flipAnim.nextSpread = targetSpread;
   rig.turningPageGroup.visible = true;
   applyTurningShapeKeys(dir === 1 ? 0 : 1);
-  applyPageStackShapeKeys(getBookDims(), state.openCurrent);
+  applyPageStack(getBookDims(), state.openCurrent);
 }
 
 export function startPageFlip(dir) {
@@ -101,6 +101,6 @@ export function updateFlipAnimation(dt) {
     const p = flipAnim.dir === 1 ? ease : 1 - ease;
     state.spreadVisual = flipAnim.fromSpread + (flipAnim.nextSpread - flipAnim.fromSpread) * ease;
     applyTurningShapeKeys(p);
-    applyPageStackShapeKeys(getBookDims(), state.openCurrent);
+    applyPageStack(getBookDims(), state.openCurrent);
   }
 }

@@ -2,6 +2,8 @@
 import { state } from '../state.js';
 import { createPageTexture } from '../textures/pages.js';
 import { applyTurningShapeKeys } from '../animation/pose.js';
+import { getBookDims, getStackThicknesses } from '../book/dimensions.js';
+import { stackKeyWeights } from '../book/stack.js';
 import { showToast } from '../ui/toast.js';
 import { downloadDataUrl, downloadText } from './download.js';
 import { rig } from '../rig.js';
@@ -88,6 +90,32 @@ export function exportOBJ() {
   showToast('静止3Dモデル (.OBJ) を書き出しました');
 }
 
+// 紙の束は、閉じた薄い形 + シェイプキー(Closed_Thick / Open_Thin / Open_Thick)として書き出す。戻す関数を返す
+function useStackKeysForExport() {
+  const dims = getBookDims();
+  const { ratio } = getStackThicknesses(dims);
+  const open = Math.max(0, Math.min(1, state.openCurrent));
+  const targets = [
+    [rig.leftBlockMesh, ratio], [rig.leftPageMesh, ratio],
+    [rig.rightBlockMesh, 1 - ratio], [rig.rightPageMesh, 1 - ratio]
+  ];
+  const saved = targets.map(([mesh]) => Float32Array.from(mesh.geometry.attributes.position.array));
+  targets.forEach(([mesh, r]) => {
+    const pos = mesh.geometry.attributes.position;
+    pos.array.set(mesh.geometry.userData.stack.basis);
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    stackKeyWeights(open, r).forEach((weight, i) => { mesh.morphTargetInfluences[i] = weight; });
+  });
+  return () => targets.forEach(([mesh], i) => {
+    const pos = mesh.geometry.attributes.position;
+    pos.array.set(saved[i]);
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    mesh.morphTargetInfluences.fill(0);
+  });
+}
+
 export function exportGLB() {
   if (typeof THREE.GLTFExporter === 'undefined') {
     showToast('GLBエクスポーターを読み込めませんでした');
@@ -118,10 +146,12 @@ export function exportGLB() {
     .map(tab => ({ tab, parent: tab.parent }));
   hiddenTabs.forEach(({ tab, parent }) => parent.remove(tab));
 
+  const restoreStacks = useStackKeysForExport();
   const exporter = new THREE.GLTFExporter();
   exporter.parse(
     rig.bookRoot,
     result => {
+      restoreStacks();
       rig.turningPageGroup.visible = prevTurnVisible;
       hiddenTabs.forEach(({ tab, parent }) => parent.add(tab));
       if (result instanceof ArrayBuffer) {

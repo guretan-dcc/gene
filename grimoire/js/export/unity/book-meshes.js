@@ -1,7 +1,8 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { sampleOpenPageCurve, foreEdgeSlant } from '../../book/curves.js';
+import { sampleOpenPageCurve } from '../../book/curves.js';
+import { stackPoint } from '../../book/stack.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
@@ -20,9 +21,8 @@ const solidBox = (mesh, atlas, min, max, color) => mesh.box(min, max, {
 function openBody(atlas, dims) {
   const mesh = new UvMesh();
   const { w, h, coverThick: ct, pageH, halfT, gutter: g } = dims;
-  // 側面の上端は紙面と同じ高さにする(隙間から表紙が見えないように)
-  const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims).map(p => ({ x: p.x, y: p.y + PAGE_LIFT }));
-  const end = curve[SEGMENTS];
+  // 束は真ん中あたりの厚み(左右が同じ)。座標は本の中心が原点で、y は表紙の下面が 0
+  const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims);
 
   for (const dir of [-1, 1]) {
     const cx = dir * (w / 2 + g);
@@ -37,29 +37,35 @@ function openBody(atlas, dims) {
       back: side
     });
 
-    // ページの束の側面。v は一番厚いときを1とする(積み重なりの縞の間隔をそろえる)
+    // 束の中の点。v は 0 が一番下、1 が一番上。上の面は紙面と同じ高さにする(隙間から表紙が見えないように)
+    const at = (u, v) => {
+      const p = stackPoint(dims, dir, 1, halfT, curve, u, v);
+      return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
+    };
+    // 側面の縞の高さ。v は一番厚いときを1とする(積み重なりの縞の間隔をそろえる)
     const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / dims.maxT));
     for (const z of [-pageH / 2, pageH / 2]) {
       for (let i = 0; i < SEGMENTS; i++) {
         const u0 = i / SEGMENTS;
         const u1 = (i + 1) / SEGMENTS;
+        const [b0x, b0y] = at(u0, 0);
+        const [b1x, b1y] = at(u1, 0);
+        const [t0x, t0y] = at(u0, 1);
+        const [t1x, t1y] = at(u1, 1);
         mesh.quad(
-          [
-            [dir * u0 * end.x, ct, z], [dir * u1 * end.x, ct, z],
-            [dir * (curve[i + 1].x - foreEdgeSlant(halfT, u1)), ct + curve[i + 1].y, z],
-            [dir * (curve[i].x - foreEdgeSlant(halfT, u0)), ct + curve[i].y, z]
-          ],
+          [[b0x, b0y, z], [b1x, b1y, z], [t1x, t1y, z], [t0x, t0y, z]],
           [0, 0, Math.sign(z)],
-          [edge(u0, 0), edge(u1, 0), edge(u1, curve[i + 1].y), edge(u0, curve[i].y)]
+          [edge(u0, 0), edge(u1, 0), edge(u1, t1y - ct), edge(u0, t0y - ct)]
         );
       }
     }
-    const x = dir * end.x;
-    const xTop = dir * (end.x - foreEdgeSlant(halfT, 1));
+    // 小口(斜めの面)
+    const [bx, by] = at(1, 0);
+    const [tx, ty] = at(1, 1);
     mesh.quad(
-      [[x, ct, -pageH / 2], [x, ct, pageH / 2], [xTop, ct + end.y, pageH / 2], [xTop, ct + end.y, -pageH / 2]],
-      [dir * 0.9, 0.44, 0],
-      [edge(0, 0), edge(1, 0), edge(1, end.y), edge(0, end.y)]
+      [[bx, by, -pageH / 2], [bx, by, pageH / 2], [tx, ty, pageH / 2], [tx, ty, -pageH / 2]],
+      [dir * (ty - by), dir * (bx - tx), 0],
+      [edge(0, 0), edge(1, 0), edge(1, ty - ct), edge(0, ty - ct)]
     );
   }
   // 背表紙: 左右の表紙の間をつなぐ
@@ -74,24 +80,25 @@ function openBody(atlas, dims) {
 // 見開き1つ分の紙面と見出しタブ
 function openSpread(atlas, dims, index) {
   const mesh = new UvMesh();
-  const { coverThick: ct, pageH, halfT } = dims;
+  const { coverThick: ct, pageH, halfT, gutter: g } = dims;
   const curve = sampleOpenPageCurve(SEGMENTS, halfT, dims);
-  const y = point => ct + point.y + PAGE_LIFT;
 
   for (const dir of [-1, 1]) {
     const cell = `page${index * 2 + (dir < 0 ? 0 : 1)}`;
+    // 紙面の点(一番上の紙)。外側を正とした距離 ox と、表紙の下面からの高さ y
+    const top = u => {
+      const p = stackPoint(dims, dir, 1, halfT, curve, u, 1);
+      return { ox: dir * p.x, x: dir * g + p.x, y: ct + p.y + PAGE_LIFT };
+    };
     for (let i = 0; i < SEGMENTS; i++) {
-      const a = curve[i];
-      const b = curve[i + 1];
+      const a = top(i / SEGMENTS);
+      const b = top((i + 1) / SEGMENTS);
       // 絵の左右: 左ページは外側が左端、右ページはとじ目が左端
       const ua = dir < 0 ? 1 - i / SEGMENTS : i / SEGMENTS;
       const ub = dir < 0 ? 1 - (i + 1) / SEGMENTS : (i + 1) / SEGMENTS;
       mesh.quad(
-        [
-          [dir * (a.x - foreEdgeSlant(halfT, i / SEGMENTS)), y(a), -pageH / 2], [dir * (b.x - foreEdgeSlant(halfT, (i + 1) / SEGMENTS)), y(b), -pageH / 2],
-          [dir * (b.x - foreEdgeSlant(halfT, (i + 1) / SEGMENTS)), y(b), pageH / 2], [dir * (a.x - foreEdgeSlant(halfT, i / SEGMENTS)), y(a), pageH / 2]
-        ],
-        [-dir * (b.y - a.y), b.x - a.x, 0],
+        [[a.x, a.y, -pageH / 2], [b.x, b.y, -pageH / 2], [b.x, b.y, pageH / 2], [a.x, a.y, pageH / 2]],
+        [-dir * (b.y - a.y), b.ox - a.ox, 0],
         [atlas.uv(cell, ua, 1), atlas.uv(cell, ub, 1), atlas.uv(cell, ub, 0), atlas.uv(cell, ua, 0)]
       );
     }
@@ -102,7 +109,7 @@ function openSpread(atlas, dims, index) {
     tabSpreads.forEach((_, i) => {
       const at = getTabPlacement(dims, 1, i, tabSpreads, index, state.spreads.length, 0.5);
       const half = [TAB_SIZE.w / 2, TAB_SIZE.h / 2, TAB_SIZE.d / 2];
-      const center = [at.x, ct + at.y, at.z];
+      const center = [(at.left ? -g : g) + at.x, ct + at.y, at.z];
       solidBox(mesh, atlas, center.map((v, k) => v - half[k]), center.map((v, k) => v + half[k]),
         `tab${i % TAB_COLORS.length}`);
     });
