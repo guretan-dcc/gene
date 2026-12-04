@@ -107,8 +107,6 @@ export function syncControlsFromState() {
   document.getElementById('val-thickness').textContent = Number(state.thickness).toFixed(2);
   document.getElementById('ctrl-slant').value = state.edgeSlant;
   document.getElementById('val-slant').textContent = `${Math.round(state.edgeSlant)}°`;
-  document.getElementById('ctrl-fan').value = state.pageFan;
-  document.getElementById('val-fan').textContent = Number(state.pageFan).toFixed(2);
   document.getElementById('ctrl-corners').value = state.corners;
   document.getElementById('ctrl-cover-pattern').value = state.coverPattern;
   document.getElementById('ctrl-emblem').value = state.emblem;

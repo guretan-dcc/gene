@@ -13,7 +13,6 @@ export const state = {
   emblem: 'compass',
   thickness: 0.4,
   edgeSlant: 12, // 開き切ったときの小口の傾き(度。0 は垂直)
-  pageFan: 1, // 開いたときの綴じ目の位置(0 左右の厚みの差の分だけずれる 〜 1 常に中央)
   openTarget: 1.0,
   openCurrent: 1.0,
   tabs: true,
