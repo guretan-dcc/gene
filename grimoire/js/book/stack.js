@@ -7,7 +7,8 @@ export const STACK_SEGMENTS = 10;
 /**
  * 開き具合 open と束の厚み stackT での、束の形(表紙の座標系。綴じ目側の角が原点、紙は外側へ伸びる)。
  *
- * - 小口(端の面)は、どの開き具合でも表紙に垂直で、高さは束の厚みのまま。大きさも形も変わらない
+ * - 小口(端の面)は、閉じていると表紙に垂直。開くにつれて、大きさを変えずに(厚みの長さのまま、
+ *   板のように)上が綴じ目の側へ傾いていく。傾きは開き切ったときに dims.edgeSlant(垂直から何ラジアンか)
  * - 紙の長さは開いても閉じても pageW のまま。伸びない(開くと、小口は表紙の端から綴じ目の側へ入る)
  * - 一番上の紙の根元(綴じ目)は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
  *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
@@ -15,7 +16,7 @@ export const STACK_SEGMENTS = 10;
  * - dims.fan で、開いたときの綴じ目の位置を決める。0 は束の厚みなり(厚い側が内側に入る)、1 は中央
  *
  * 一番上の紙は、長さ pageW の曲線を根元から積分して作る。根元の向きは、小口の上端がちょうど
- * 束の厚みの高さに来るように決める。だから紙の長さは必ず pageW になる。
+ * 小口の高さに来るように決める。だから紙の長さは必ず pageW になる。
  */
 export function stackProfile(dims, open, stackT) {
   const fold = (1 - open) * Math.PI * 0.5;
@@ -30,24 +31,41 @@ export function stackProfile(dims, open, stackT) {
   const baseX = -sTop * cosF + seam * sinF;
   const baseY = sTop * sinF + seam * cosF;
 
-  // 紙の向き: 根元の向き th0 に、弧(中ほどが盛り上がる)を重ねる。
-  // th0 は、小口の上端がちょうど stackT の高さに来るように決める
+  // 紙の向き: 根元の向き th0 に、弧(中ほどが盛り上がる)を重ねる
   const n = STACK_SEGMENTS;
   const ds = dims.pageW / n;
   const amp = PAGE_ARCH_AMP * bend;
-  const th0 = solveArchSlope(dims.pageW, stackT - baseY, amp, n);
-
-  const pts = new Array(n + 1);
-  let x = baseX;
-  let y = baseY;
-  pts[0] = { x, y };
-  for (let i = 0; i < n; i++) {
-    const th = th0 + amp * (1 - 2 * (i + 0.5) / n);
-    x += Math.cos(th) * ds;
-    y += Math.sin(th) * ds;
-    pts[i + 1] = { x, y };
+  // 小口の傾き alpha のとき、小口の上端の高さは stackT·cos(alpha)。th0 はそこに合わせる
+  const build = alpha => {
+    const th0 = solveArchSlope(dims.pageW, stackT * Math.cos(alpha) - baseY, amp, n);
+    const pts = new Array(n + 1);
+    let x = baseX;
+    let y = baseY;
+    pts[0] = { x, y };
+    for (let i = 0; i < n; i++) {
+      const th = th0 + amp * (1 - 2 * (i + 0.5) / n);
+      x += Math.cos(th) * ds;
+      y += Math.sin(th) * ds;
+      pts[i + 1] = { x, y };
+    }
+    return { th0, pts };
+  };
+  let alpha = dims.edgeSlant * bend;
+  let r = build(alpha);
+  // 一番下の紙(小口の下端 = 上端 + 傾きの分だけ外側)も pageW を超えないように、傾きが大きすぎるときは減らす
+  for (let k = 0; k < 6; k++) {
+    const room = dims.pageW - r.pts[n].x;
+    if (stackT * Math.sin(alpha) <= room + 1e-9) break;
+    alpha = Math.asin(Math.max(0, Math.min(1, room / stackT)));
+    r = build(alpha);
   }
-  return { pts, endX: pts[n].x, stackT };
+  return {
+    pts: r.pts,
+    th0: r.th0,
+    alpha,
+    stackT,
+    endX: r.pts[n].x + stackT * Math.sin(alpha)
+  };
 }
 
 /**
@@ -63,7 +81,7 @@ export function stackPoint(profile, dir, u, v) {
   const b = profile.pts[i0 + 1];
   const topX = a.x + (b.x - a.x) * k;
   const topY = a.y + (b.y - a.y) * k;
-  // 一番下の紙は表紙の上に平らに載り、小口の位置は上の紙とそろえる。間の紙は上下の紙の間を等分する
+  // 一番下の紙は表紙の上に平らに載り、小口の下端は上端より傾きの分だけ外側に来る。間の紙は上下の紙の間を等分する
   const bottomX = u * profile.endX;
   return {
     x: dir * ((1 - v) * bottomX + v * topX),

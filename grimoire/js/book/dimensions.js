@@ -1,6 +1,6 @@
 // 本の寸法と左右の厚み
-import { STACK_MIN_FRAC, PAGE_ARCH_AMP } from '../config.js';
-import { solveArchSlope } from './arch.js';
+import { STACK_MIN_FRAC } from '../config.js';
+import { stackProfile } from './stack.js';
 import { state } from '../state.js';
 
 export function getBookDims() {
@@ -30,7 +30,10 @@ export function getBookDims() {
   const closedPageW = pageW;
   const pageH = h - 0.18;
   const fan = Math.max(0, Math.min(1, Number.isFinite(state.pageFan) ? state.pageFan : 0.5));
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan };
+  // 開き切ったときの小口の傾き(垂直から何ラジアンか)。閉じているときは垂直で、開くにつれてここまで傾く
+  const slantDeg = Math.max(0, Math.min(45, Number.isFinite(state.edgeSlant) ? state.edgeSlant : 12));
+  const edgeSlant = slantDeg * Math.PI / 180;
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant };
 }
 
 /**
@@ -45,7 +48,7 @@ export function getStackThicknesses(dims) {
   return { ratio, leftT, rightT, seamY: dims.seamY };
 }
 
-// 開いたとき、束の厚み stackT の一番上の紙の根元の向き(小口の上端が束の厚みの高さに来る向き)
+// 開いたとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)
 export function getStackSlope(stackT, dims) {
-  return solveArchSlope(dims.pageW, stackT - dims.seamY, PAGE_ARCH_AMP);
+  return stackProfile(dims, 1, stackT).th0;
 }
