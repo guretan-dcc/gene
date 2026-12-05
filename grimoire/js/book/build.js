@@ -44,6 +44,8 @@ export function buildBook() {
 
   const dims = getBookDims();
   const segX = STACK_SEGMENTS;
+  // 底面の綴じ目側の小さな弧を滑らかにするため、束の本体だけ横の分割を細かくする
+  const blockSegX = STACK_SEGMENTS * 4;
 
   rig.bookRoot = new THREE.Group();
   rig.bookRoot.name = 'BookRoot';
@@ -167,7 +169,7 @@ export function buildBook() {
   }
 
   // Left page block (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
-  const leftBlockGeo = buildPageBlockGeometryWithMorphs(dims, true, segX);
+  const leftBlockGeo = buildPageBlockGeometryWithMorphs(dims, true, blockSegX);
   rig.leftBlockMesh = new THREE.Mesh(leftBlockGeo, leftBlockMats);
   rig.leftBlockMesh.name = 'LeftPageStack';
   rig.leftCoverPivot.add(rig.leftBlockMesh);
@@ -215,7 +217,7 @@ export function buildBook() {
   }
 
   // Right page block (形は開き具合から計算。書き出し用に Closed_Thick, Open_Thin, Open_Thick のシェイプキーも持つ)
-  const rightBlockGeo = buildPageBlockGeometryWithMorphs(dims, false, segX);
+  const rightBlockGeo = buildPageBlockGeometryWithMorphs(dims, false, blockSegX);
   rig.rightBlockMesh = new THREE.Mesh(rightBlockGeo, rightBlockMats);
   rig.rightBlockMesh.name = 'RightPageStack';
   rig.rightCoverPivot.add(rig.rightBlockMesh);

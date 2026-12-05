@@ -2,7 +2,7 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
-import { applyStackShape, valleyPoint } from '../book/stack.js';
+import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -139,23 +139,26 @@ export function updateBookPose() {
   if (!rig.spineRig || !rig.leftCoverPivot || !rig.rightCoverPivot) return;
   const dims = getBookDims();
   const open = Math.max(0, Math.min(1, state.openCurrent));
-  const foldAngle = (1.0 - open) * (Math.PI * 0.5);
-  const sinA = Math.sin(foldAngle);
+  // 開き切っても dims.restFold だけ残る(完全に平らには開かない)
+  const fold = foldAngle(dims, open);
+  const sinA = Math.sin(fold);
 
   // 表紙の縁は背表紙の面から一定の距離にあり、背表紙と一緒に回る
   rig.leftCoverPivot.position.set(-dims.gutter, 0, 0);
-  rig.leftCoverPivot.rotation.z = -foldAngle;
+  rig.leftCoverPivot.rotation.z = -fold;
 
   rig.rightCoverPivot.position.set(dims.gutter, 0, 0);
-  rig.rightCoverPivot.rotation.z = foldAngle;
+  rig.rightCoverPivot.rotation.z = fold;
 
   if (rig.spineBoxMesh) {
     rig.spineBoxMesh.visible = true;
     rig.spineBoxMesh.scale.set(1, 1, 1);
   }
 
-  rig.spineRig.rotation.z = -foldAngle;
-  rig.spineRig.position.x = -dims.w * 0.5 * sinA;
+  // 背表紙は、開き切ったとき(傾きの分だけ残る)に原点、閉じたときに表紙の幅の半分だけ左へ来る(どちらも本が中央に収まる)
+  const rest = Math.sin(dims.restFold);
+  rig.spineRig.rotation.z = -fold;
+  rig.spineRig.position.x = -dims.w * 0.5 * (sinA - rest) / (1 - rest);
   rig.spineRig.position.y = 0;
 
   applyPageStack(dims, open);

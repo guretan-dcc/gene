@@ -33,7 +33,10 @@ export function getBookDims() {
   // 開き切ったときの小口の傾き(垂直から何ラジアンか)。閉じているときは垂直で、開くにつれてここまで傾く
   const slantDeg = Math.max(0, Math.min(45, Number.isFinite(state.edgeSlant) ? state.edgeSlant : 12));
   const edgeSlant = slantDeg * Math.PI / 180;
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant };
+  // 開き切ったときに残る、表紙どうしの傾き(度。0 は完全に平らに開く)。背表紙の面から見ると、左右の表紙が半分ずつ持ち上がる
+  const tiltDeg = Math.max(0, Math.min(40, Number.isFinite(state.openTilt) ? state.openTilt : 12));
+  const restFold = tiltDeg * 0.5 * Math.PI / 180;
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold };
 }
 
 /**
@@ -48,12 +51,13 @@ export function getStackThicknesses(dims) {
   return { ratio, leftT, rightT, seamY: dims.seamY };
 }
 
-// 開いたとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)
+// 開き切ったとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)。
+// 表紙の座標での向きに、背表紙の面と表紙のなす角を足して、背表紙の座標(めくる紙と同じ座標)に直す
 export function getStackSlope(stackT, dims) {
-  return stackProfile(dims, 1, stackT).th0;
+  return stackProfile(dims, 1, stackT).th0 + dims.restFold;
 }
 
-// 開いたとき、束の厚み stackT の一番上の紙の長さ(束の形と同じ計算)。
+// 開き切ったとき、束の厚み stackT の一番上の紙の長さ(束の形と同じ計算)。
 // 小口の位置を厚みによらず動かさないので、綴じ目がずれて根元が小口に近づく薄い側ほど短い(pageW 以下)
 export function getStackLength(stackT, dims) {
   return stackProfile(dims, 1, stackT).length;

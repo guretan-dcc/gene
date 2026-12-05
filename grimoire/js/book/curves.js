@@ -1,6 +1,6 @@
 // 長さが変わらないページの曲線
-import { PAGE_ARCH_AMP } from '../config.js';
 import { getStackSlope } from './dimensions.js';
+import { archAmp } from './stack.js';
 
 /**
  * Integrates a constant-arc-length turning page curve at progress p in [0, 1].
@@ -8,14 +8,16 @@ import { getStackSlope } from './dimensions.js';
  */
 export function sampleTurnPageCurve(segX, p, dims) {
   const slopeMid = getStackSlope(dims.halfT, dims);
+  // 紙の反りは、束の一番上の紙(開き切ったとき)と同じ大きさにする
+  const amp = archAmp(dims, 1);
   const ds = dims.pageW / segX;
   const pts = new Array(segX + 1);
   let x = 0;
   let y = 0;
 
   const evalTheta = s => {
-    const t0 = slopeMid + PAGE_ARCH_AMP * (1 - 2 * s);
-    const t1 = (Math.PI - slopeMid) - PAGE_ARCH_AMP * (1 - 2 * s);
+    const t0 = slopeMid + amp * (1 - 2 * s);
+    const t1 = (Math.PI - slopeMid) - amp * (1 - 2 * s);
     const curlWave = Math.sin(p * Math.PI) * 0.30 * (2 * s - 1);
     return t0 * (1 - p) + t1 * p + curlWave;
   };

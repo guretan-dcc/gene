@@ -94,6 +94,11 @@ export function bindUI() {
     document.getElementById('val-fan').textContent = state.pageFan.toFixed(2);
     buildBook();
   });
+  document.getElementById('ctrl-tilt').addEventListener('input', e => {
+    state.openTilt = parseFloat(e.target.value);
+    document.getElementById('val-tilt').textContent = `${Math.round(state.openTilt)}°`;
+    buildBook();
+  });
   document.getElementById('ctrl-corners').addEventListener('change', e => {
     state.corners = e.target.value;
     buildBook();

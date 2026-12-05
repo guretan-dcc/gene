@@ -11,6 +11,13 @@ export class UvMesh {
   normals = [];
   uvs = [];
   indices = [];
+  turn = null;
+
+  // 以降に作る面を、点(x, y)を通る z 軸のまわりに angle(ラジアン。反時計回りが正)だけ回して置く。0 で解除。
+  // 開き切ったときに少し持ち上がる表紙と束を、表紙の内側の縁を軸にして作るのに使う
+  turnAbout(x, y, angle) {
+    this.turn = angle ? { x, y, cos: Math.cos(angle), sin: Math.sin(angle) } : null;
+  }
 
   // points: 一周する順の4点 / normal: 表にする向き / uvs: 各点のUV(1組なら全点で共通)
   // 座標は three.js(右手系)で指定し、書き出し時に Unity(左手系)へ変換する
@@ -20,9 +27,15 @@ export class UvMesh {
     const facing = dot(n, normal) + dot(flipped, normal);
     const length = Math.hypot(...normal) || 1;
     const base = this.positions.length / 3;
+    const t = this.turn;
     points.forEach((p, i) => {
-      this.positions.push(p[0], p[1], -p[2]);
-      this.normals.push(normal[0] / length, normal[1] / length, -normal[2] / length);
+      // 向きの表裏は回す前の形で決めてある(回しても変わらない)
+      const x = t ? t.x + (p[0] - t.x) * t.cos - (p[1] - t.y) * t.sin : p[0];
+      const y = t ? t.y + (p[0] - t.x) * t.sin + (p[1] - t.y) * t.cos : p[1];
+      const nx = t ? normal[0] * t.cos - normal[1] * t.sin : normal[0];
+      const ny = t ? normal[0] * t.sin + normal[1] * t.cos : normal[1];
+      this.positions.push(x, y, -p[2]);
+      this.normals.push(nx / length, ny / length, -normal[2] / length);
       this.uvs.push(...(uvs.length === 2 && typeof uvs[0] === 'number' ? uvs : uvs[i]));
     });
     // z を反転するので、Unity で表になる順は右手系の表と逆

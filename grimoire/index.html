@@ -213,6 +213,16 @@
             <p class="text-[10px] leading-snug text-neutral-400">開いたときの綴じ目の位置。0: 左右の厚みの差の分だけ薄い側へずれる / 1: 常に中央。どちらでも小口の位置はめくっても動かず、綴じ目がずれた分だけ薄い側の紙が短くなる</p>
           </div>
 
+          <div class="space-y-1">
+            <div class="flex justify-between items-center">
+              <label for="ctrl-tilt" class="text-xs text-neutral-600">開き切りの傾き</label>
+              <span id="val-tilt" class="text-[11px] text-neutral-500 tabular-nums">12°</span>
+            </div>
+            <input id="ctrl-tilt" type="range" min="0" max="40" step="1" value="12"
+              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+            <p class="text-[10px] leading-snug text-neutral-400">開き切ったときの表紙どうしの傾き。0 は完全に平らに開く。上げると、開き切っても表紙が少し持ち上がった浅いV字で止まる(100% の開き具合がこの姿勢)</p>
+          </div>
+
           <div class="flex items-center justify-between gap-2">
             <label for="ctrl-corners" class="text-xs text-neutral-600 shrink-0">四隅金具</label>
             <select id="ctrl-corners" class="w-40 bg-neutral-50 border border-neutral-200 rounded-md px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-neutral-500">

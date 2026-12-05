@@ -6,6 +6,8 @@ import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book
 import { UvMesh } from './mesh.js';
 
 const SEGMENTS = 10;
+// 束の側面は、底面の綴じ目側の小さな弧が滑らかになるよう細かく分ける
+const BODY_SEGMENTS = SEGMENTS * 4;
 const PAGE_LIFT = 0.004;
 
 const flat = (atlas, name) => () => atlas.uv(name);
@@ -24,6 +26,8 @@ function openBody(atlas, dims) {
   const profile = stackProfile(dims, 1, halfT);
 
   for (const dir of [-1, 1]) {
+    // 開き切っても表紙は少し持ち上がっている。表紙と束は、表紙の内側の縁(上面の高さ)を軸に回す
+    mesh.turnAbout(dir * g, ct, dir * dims.restFold);
     const cx = dir * (w / 2 + g);
     const art = dir < 0 ? 'front' : 'back';
     const x0 = dir < 0 ? -w - g : g;
@@ -44,9 +48,9 @@ function openBody(atlas, dims) {
     // 側面の縞の高さ。v は一番厚いときを1とする(積み重なりの縞の間隔をそろえる)
     const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / dims.maxT));
     for (const z of [-pageH / 2, pageH / 2]) {
-      for (let i = 0; i < SEGMENTS; i++) {
-        const u0 = i / SEGMENTS;
-        const u1 = (i + 1) / SEGMENTS;
+      for (let i = 0; i < BODY_SEGMENTS; i++) {
+        const u0 = i / BODY_SEGMENTS;
+        const u1 = (i + 1) / BODY_SEGMENTS;
         const [b0x, b0y] = at(u0, 0);
         const [b1x, b1y] = at(u1, 0);
         const [t0x, t0y] = at(u0, 1);
@@ -67,7 +71,8 @@ function openBody(atlas, dims) {
       [edge(0, 0), edge(1, 0), edge(1, ty - ct), edge(0, ty - ct)]
     );
   }
-  // 背表紙: 左右の表紙の間をつなぐ
+  // 背表紙: 左右の表紙の間をつなぐ(回さない)
+  mesh.turnAbout(0, 0, 0);
   mesh.box([-g, 0, -h / 2], [g, ct, h / 2], {
     top: flat(atlas, 'cover:top'),
     bottom: p => atlas.uv('spine', (p[0] + g) / (2 * g), (h / 2 - p[2]) / h),
@@ -83,6 +88,7 @@ function openSpread(atlas, dims, index) {
   const profile = stackProfile(dims, 1, halfT);
 
   for (const dir of [-1, 1]) {
+    mesh.turnAbout(dir * g, ct, dir * dims.restFold);
     const cell = `page${index * 2 + (dir < 0 ? 0 : 1)}`;
     // 紙面の点(一番上の紙)。外側を正とした距離 ox と、表紙の下面からの高さ y
     const top = u => {
@@ -102,6 +108,7 @@ function openSpread(atlas, dims, index) {
       );
     }
   }
+  mesh.turnAbout(0, 0, 0);
 
   if (state.tabs) {
     const tabSpreads = getTabSpreads(state.spreads);
@@ -109,9 +116,12 @@ function openSpread(atlas, dims, index) {
       const at = getTabPlacement(dims, 1, i, tabSpreads, index, state.spreads.length, 0.5);
       const half = [TAB_SIZE.w / 2, TAB_SIZE.h / 2, TAB_SIZE.d / 2];
       const center = [(at.left ? -g : g) + at.x, ct + at.y, at.z];
+      // タブも、付いている側の束と同じ向きに回す
+      mesh.turnAbout((at.left ? -g : g), ct, (at.left ? -1 : 1) * dims.restFold);
       solidBox(mesh, atlas, center.map((v, k) => v - half[k]), center.map((v, k) => v + half[k]),
         `tab${i % TAB_COLORS.length}`);
     });
+    mesh.turnAbout(0, 0, 0);
   }
   return mesh;
 }
@@ -151,6 +161,12 @@ function closedBook(atlas, dims) {
   return mesh;
 }
 
+function collideHeight(dims) {
+  // 持ち上がった表紙の外側の縁の高さ(内側の縁を軸に回した分)
+  const lift = dims.w * Math.sin(dims.restFold);
+  return dims.coverThick + Math.max(dims.halfT, lift) + 0.2;
+}
+
 export function buildBookMeshes(atlas) {
   const dims = getBookDims();
   const spreads = state.spreads.map((_, i) => ({
@@ -163,10 +179,10 @@ export function buildBookMeshes(atlas) {
       ...spreads.map((s, i) => ({ ...s, active: i === 0 })),
       { name: 'Closed', mesh: closedBook(atlas, dims), active: false }
     ],
-    // 開いた本を覆う当たり判定
+    // 開いた本を覆う当たり判定。表紙が持ち上がっている分だけ高くする
     collider: {
-      size: [(dims.w + dims.gutter) * 2, dims.coverThick + dims.halfT + 0.2, dims.h],
-      center: [0, (dims.coverThick + dims.halfT + 0.2) / 2, 0]
+      size: [(dims.w + dims.gutter) * 2, collideHeight(dims), dims.h],
+      center: [0, collideHeight(dims) / 2, 0]
     }
   };
 }
