@@ -89,6 +89,11 @@ export function bindUI() {
     document.getElementById('val-slant').textContent = `${Math.round(state.edgeSlant)}°`;
     buildBook();
   });
+  document.getElementById('ctrl-fan').addEventListener('input', e => {
+    state.pageFan = parseFloat(e.target.value);
+    document.getElementById('val-fan').textContent = state.pageFan.toFixed(2);
+    buildBook();
+  });
   document.getElementById('ctrl-corners').addEventListener('change', e => {
     state.corners = e.target.value;
     buildBook();

@@ -1,7 +1,7 @@
 // 開閉とシェイプキーの反映
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
-import { getBookDims, getStackThicknesses, getStackSlope } from '../book/dimensions.js';
+import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
 import { applyStackShape, valleyPoint } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
@@ -109,6 +109,12 @@ export function applyTurningShapeKeys(p) {
   const slopeRight = getStackSlope(rightT, dims);
   const slopeLeft = getStackSlope(leftT, dims);
   rig.turningPageGroup.rotation.z = (slopeRight - slopeMid) * (1 - clamped) - (slopeLeft - slopeMid) * clamped;
+
+  // 紙の長さは左右の束の一番上の紙の長さに合わせ、めくりの間は滑らかに変える(形はそのまま拡縮するだけなので、どちらの端でも束の紙とぴったり重なる)
+  const lengthRight = getStackLength(rightT, dims);
+  const lengthLeft = getStackLength(leftT, dims);
+  const scale = ((1 - clamped) * lengthRight + clamped * lengthLeft) / dims.pageW;
+  rig.turningPageGroup.scale.set(scale, scale, 1);
 }
 
 export function updateShapeKeyReadout(open, leftT, rightT, turnP) {

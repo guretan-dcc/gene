@@ -17,6 +17,7 @@ export function copyJSON() {
     emblem: state.emblem,
     thickness: state.thickness,
     edgeSlant: state.edgeSlant,
+    pageFan: state.pageFan,
     tabs: state.tabs,
     flatShading: state.flatShading,
     spreads: state.spreads
@@ -47,7 +48,7 @@ export function applyJSON() {
     const parsed = JSON.parse(raw);
     const keys = [
       'bookTitle', 'coverColor', 'metalColor', 'paperColor',
-      'bgColor', 'proportion', 'corners', 'coverPattern', 'emblem', 'thickness', 'edgeSlant',
+      'bgColor', 'proportion', 'corners', 'coverPattern', 'emblem', 'thickness', 'edgeSlant', 'pageFan',
       'tabs', 'flatShading'
     ];
     keys.forEach(k => {

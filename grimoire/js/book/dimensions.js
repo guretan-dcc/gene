@@ -29,10 +29,11 @@ export function getBookDims() {
   const pageW = w - 0.09;
   const closedPageW = pageW;
   const pageH = h - 0.18;
+  const fan = Math.max(0, Math.min(1, Number.isFinite(state.pageFan) ? state.pageFan : 0.5));
   // 開き切ったときの小口の傾き(垂直から何ラジアンか)。閉じているときは垂直で、開くにつれてここまで傾く
   const slantDeg = Math.max(0, Math.min(45, Number.isFinite(state.edgeSlant) ? state.edgeSlant : 12));
   const edgeSlant = slantDeg * Math.PI / 180;
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, edgeSlant };
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant };
 }
 
 /**
@@ -50,4 +51,10 @@ export function getStackThicknesses(dims) {
 // 開いたとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)
 export function getStackSlope(stackT, dims) {
   return stackProfile(dims, 1, stackT).th0;
+}
+
+// 開いたとき、束の厚み stackT の一番上の紙の長さ(束の形と同じ計算)。
+// 小口の位置を厚みによらず動かさないので、綴じ目がずれて根元が小口に近づく薄い側ほど短い(pageW 以下)
+export function getStackLength(stackT, dims) {
+  return stackProfile(dims, 1, stackT).length;
 }
