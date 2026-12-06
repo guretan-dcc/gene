@@ -195,6 +195,16 @@
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
+              <label for="ctrl-thick-range" class="text-xs text-neutral-600">厚みの変化の幅</label>
+              <span id="val-thick-range" class="text-[11px] text-neutral-500 tabular-nums">30%</span>
+            </div>
+            <input id="ctrl-thick-range" type="range" min="0" max="100" step="1" value="30"
+              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+            <p class="text-[10px] leading-snug text-neutral-400">最初の見開きから最後の見開きまでに、左右の束の厚みがどれだけ変わるか。めくるたびに加わる厚みと綴じ目のずれは、この幅を見開きの数で割った分になる。下げるほど、めくっても左右の厚みの差があまり変わらない(0 で常に左右同じ)。100% は最初のページで左がごく薄く、最後のページで右がごく薄い</p>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between items-center">
               <label for="ctrl-slant" class="text-xs text-neutral-600">小口の傾き</label>
               <span id="val-slant" class="text-[11px] text-neutral-500 tabular-nums">12°</span>
             </div>

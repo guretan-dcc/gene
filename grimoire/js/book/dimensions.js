@@ -18,9 +18,15 @@ export function getBookDims() {
   }
   const t = state.thickness;
   const halfT = t * 0.5;
-  const minT = t * STACK_MIN_FRAC;
-  const maxT = t * (1 - STACK_MIN_FRAC);
-  const seamY = minT * 0.78;
+  // 左右の束の厚みは、最初の見開きで minT、最後の見開きで maxT(左右の和は常に t)。
+  // 厚みの変化の幅 thicknessRange が 1 なら STACK_MIN_FRAC 〜 (1 - STACK_MIN_FRAC)、小さいほど t/2 に近づき、
+  // 0 なら常に左右同じ。めくるたびに厚みが加わる量(と綴じ目のずれ)は、この幅を見開きの数で割ったもの
+  const range = Math.max(0, Math.min(1, Number.isFinite(state.thicknessRange) ? state.thicknessRange : 0.3));
+  const minFrac = 0.5 - (0.5 - STACK_MIN_FRAC) * range;
+  const minT = t * minFrac;
+  const maxT = t * (1 - minFrac);
+  // 綴じ目の盛り上がりの高さ。厚みの変化の幅には依らない(本の中心の高さが変わらない)
+  const seamY = t * STACK_MIN_FRAC * 0.78;
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
   // 背表紙の面(綴じ目の中心)から、表紙の内側の縁までの距離。背表紙と一緒に回るので、開閉で変わらない

@@ -84,6 +84,11 @@ export function bindUI() {
     document.getElementById('val-thickness').textContent = state.thickness.toFixed(2);
     buildBook();
   });
+  document.getElementById('ctrl-thick-range').addEventListener('input', e => {
+    state.thicknessRange = parseFloat(e.target.value) / 100;
+    document.getElementById('val-thick-range').textContent = `${Math.round(state.thicknessRange * 100)}%`;
+    buildBook();
+  });
   document.getElementById('ctrl-slant').addEventListener('input', e => {
     state.edgeSlant = parseFloat(e.target.value);
     document.getElementById('val-slant').textContent = `${Math.round(state.edgeSlant)}°`;
