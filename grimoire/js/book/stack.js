@@ -8,23 +8,27 @@ export const STACK_SEGMENTS = 10;
 const THICKNESS_SAMPLES = 8;
 
 // 一番下の紙(底面)の綴じ目側にできる、表紙との間の小さな弧(空洞)。
-// 紙は綴じ目で垂直に立ち上がり、小口では水平に表紙へ載るので、底面は綴じ目の近くだけ表紙から持ち上がる。
-// 持ち上がる高さは、その場所の束の高さに対する割合(薄い束でも上の紙を突き抜けない)。
-// 底面の長さが pageW を超えないよう、割合は長さから決め直す(fitHollow)
-const HOLLOW_FRACTION = 0.7; // 開き切ったときの、空洞の高さの束の高さに対する割合(上限)
-const HOLLOW_RISE = 0.12;    // 空洞が一番高くなる位置(表紙の座標の x)。ここまでは綴じ目で垂直に立ち上がる弧
-const HOLLOW_END = 0.55;     // 空洞が終わり、底面が表紙に着く位置
-const BOTTOM_SAMPLES = 240;  // 底面の長さを測る折れ線の分割数
+// 底面は綴じ目の角で、束の一番上の紙の根元と同じ角度で立ち上がり(紙の向きがそろう)、
+// 小さな弧を描いて表紙に水平に着く。紙の角度に合わせるので、紙が寝ているほど浅く、閉じると無くなる。
+// 底面の長さが pageW を超えない・上の紙を突き抜けないよう、形を縦横同じ割合で縮める(fitHollow)
+const HOLLOW_APEX = 0.36;      // 空洞が一番高くなる位置(表紙の座標の x)
+const HOLLOW_END = 0.85;       // 空洞が終わり、底面が表紙に着く位置
+const HOLLOW_CLEARANCE = 0.6;  // 底面の高さは、その場所の束の高さのこの割合まで
+const HOLLOW_MAX_ANGLE = 40 * Math.PI / 180; // 立ち上がりの角度の上限
+const BOTTOM_SAMPLES = 240;    // 底面の長さを測る折れ線の分割数
+const CLEARANCE_SAMPLES = 120; // 底面が上の紙を突き抜けないか調べる分割数
 
-// 空洞の形(0〜1)。x=0 で垂直に立ち上がり、x=end*(HOLLOW_RISE/HOLLOW_END) で一番高く、x=end でなめらかに表紙へ着く
-function hollowShape(x, end) {
-  const rise = end * (HOLLOW_RISE / HOLLOW_END);
-  if (x <= 0 || x >= end) return 0;
-  if (x <= rise) {
-    const k = 1 - x / rise;
-    return Math.sqrt(Math.max(0, 1 - k * k));
+// 空洞の高さ(表紙の座標)。x=0 で傾き slope のまま立ち上がり(放物線)、x=apex で一番高くなり(slope*apex/2)、
+// そこからなめらかに下がって x=end で水平に表紙へ着く
+function hollowHeight(x, hollow) {
+  const { slope, apex, end } = hollow;
+  if (x <= 0 || x >= end || apex <= 0) return 0;
+  const peak = slope * apex * 0.5;
+  if (x <= apex) {
+    const k = 1 - x / apex;
+    return peak * (1 - k * k);
   }
-  return 0.5 * (1 + Math.cos(Math.PI * (x - rise) / (end - rise)));
+  return peak * 0.5 * (1 + Math.cos(Math.PI * (x - apex) / (end - apex)));
 }
 
 // 一番上の紙(折れ線 pts)の、根元(0)〜小口(1)の位置 u での点
@@ -38,20 +42,14 @@ function topAt(pts, u) {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
 }
 
-// 底面の高さ(表紙の座標)。edgeX は小口の位置、h は空洞の高さの割合、end は空洞の終わり
-function bottomHeight(pts, edgeX, h, end, u) {
-  return h * hollowShape(u * edgeX, end) * topAt(pts, u).y;
-}
-
-// 空洞の高さの割合が h のときの、底面の長さ
-function bottomLength(pts, edgeX, h, end) {
+// 底面(根元から小口の位置 edgeX まで)の長さ
+function bottomLength(edgeX, hollow) {
   let length = 0;
   let px = 0;
   let py = 0;
   for (let i = 1; i <= BOTTOM_SAMPLES; i++) {
-    const u = i / BOTTOM_SAMPLES;
-    const x = u * edgeX;
-    const y = bottomHeight(pts, edgeX, h, end, u);
+    const x = (i / BOTTOM_SAMPLES) * edgeX;
+    const y = hollowHeight(x, hollow);
     length += Math.hypot(x - px, y - py);
     px = x;
     py = y;
@@ -59,16 +57,28 @@ function bottomLength(pts, edgeX, h, end) {
   return length;
 }
 
-// 底面の長さが limit を超えない範囲で、一番大きい空洞の割合を返す(hMax が上限)。高さに対して長さは単調に増える
-function fitHollow(pts, edgeX, hMax, end, limit) {
-  if (bottomLength(pts, edgeX, hMax, end) <= limit) return hMax;
+// 底面が、同じ位置の束の一番上の紙より十分に下にある(突き抜けない)
+function underTop(pts, edgeX, hollow) {
+  for (let i = 1; i <= CLEARANCE_SAMPLES; i++) {
+    const u = i / CLEARANCE_SAMPLES;
+    if (hollowHeight(u * edgeX, hollow) > HOLLOW_CLEARANCE * topAt(pts, u).y) return false;
+  }
+  return true;
+}
+
+// 立ち上がりの傾き slope を保ったまま、底面の長さが limit を超えず上の紙を突き抜けない中で、一番大きい空洞を返す。
+// 縦横を同じ割合 size で縮めるので、小さくしても立ち上がりの角度は変わらない
+function fitHollow(pts, edgeX, slope, apex, end, limit) {
+  const make = size => ({ slope, apex: size * apex, end: size * end });
+  const fits = hollow => bottomLength(edgeX, hollow) <= limit && underTop(pts, edgeX, hollow);
+  if (slope <= 1e-6 || fits(make(1))) return make(1);
   let lo = 0;
-  let hi = hMax;
+  let hi = 1;
   for (let k = 0; k < 24; k++) {
     const mid = (lo + hi) * 0.5;
-    if (bottomLength(pts, edgeX, mid, end) <= limit) lo = mid; else hi = mid;
+    if (fits(make(mid))) lo = mid; else hi = mid;
   }
-  return lo;
+  return make(lo);
 }
 
 // 同じ入力で何度も呼ばれるので、結果を覚えておく(めくり中は、束の厚みだけが毎フレーム変わる)
@@ -188,8 +198,8 @@ export function foreEdgeX(dims, open) {
  * - 一番上の紙の根元(綴じ目)は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
  *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
  * - 一番下の紙は、根元は表紙の角(背表紙の面の端)にあり、小口の近くでは表紙に平らに載る。綴じ目の近くだけは
- *   垂直に立ち上がる小さな弧で表紙から持ち上がる(空洞)。弧は紙の長さの一部しか吸収しないが、
- *   底面の長さが pageW を超えない範囲に抑える(fitHollow)
+ *   一番上の紙の根元と同じ角度で立ち上がる小さな弧で表紙から持ち上がる(空洞)。弧は紙の長さの一部しか
+ *   吸収しないが、底面の長さが pageW を超えない範囲に抑える(fitHollow)
  * - dims.fan で、開いたときの綴じ目の位置を決める。0 は束の厚みなり(薄い側へずれる)、1 は常に中央
  *
  * 一番上の紙は、根元から長さ length の曲線を積分して作る。根元の向きは、小口の上端がちょうど
@@ -223,11 +233,12 @@ function makeProfile(dims, open, stackT) {
     length = (lo + hi) * 0.5;
   }
   const sheet = buildSheet(length, base, endY, amp);
-  // 空洞は開くにつれて、綴じ目の紙の向き(横から縦へ)と同じ進み方で大きくなる。底面は pageW を超えない
-  const hollowEnd = Math.min(HOLLOW_END, edgeX * 0.4);
-  const hollowMax = HOLLOW_FRACTION * foldInfo(dims, open).cosF;
-  const hollow = fitHollow(sheet.pts, edgeX, hollowMax, hollowEnd, dims.pageW - 5e-4);
-  return { pts: sheet.pts, th0: sheet.th0, alpha, stackT, length, endX: edgeX, hollow, hollowEnd };
+  // 空洞: 綴じ目の角で、一番上の紙の根元と同じ角度で立ち上がる。底面は pageW を超えない
+  const angle = Math.atan2(sheet.pts[1].y - sheet.pts[0].y, sheet.pts[1].x - sheet.pts[0].x);
+  const slope = Math.tan(Math.max(0, Math.min(HOLLOW_MAX_ANGLE, angle)));
+  const hollowEnd = Math.min(HOLLOW_END, edgeX * 0.45);
+  const hollow = fitHollow(sheet.pts, edgeX, slope, Math.min(HOLLOW_APEX, hollowEnd * 0.5), hollowEnd, dims.pageW - 5e-4);
+  return { pts: sheet.pts, th0: sheet.th0, alpha, stackT, length, endX: edgeX, hollow };
 }
 
 /**
@@ -237,9 +248,9 @@ function makeProfile(dims, open, stackT) {
 export function stackPoint(profile, dir, u, v) {
   const top = topAt(profile.pts, u);
   // 一番下の紙は小口の近くでは表紙に平らに載り、小口の下端は上端より傾きの分だけ外側に来る。
-  // 綴じ目の近くだけ、その場所の束の高さの一部まで表紙から持ち上がる。間の紙は上下の紙の間を等分する
+  // 綴じ目の近くだけ、一番上の紙と同じ角度で立ち上がる弧で表紙から持ち上がる。間の紙は上下の紙の間を等分する
   const bottomX = Math.max(0, Math.min(1, u)) * profile.endX;
-  const bottomY = profile.hollow * hollowShape(bottomX, profile.hollowEnd) * top.y;
+  const bottomY = hollowHeight(bottomX, profile.hollow);
   return {
     x: dir * ((1 - v) * bottomX + v * top.x),
     y: (1 - v) * bottomY + v * top.y
