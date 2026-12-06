@@ -111,6 +111,10 @@ export function syncControlsFromState() {
   document.getElementById('val-fan').textContent = Number(state.pageFan).toFixed(2);
   document.getElementById('ctrl-tilt').value = state.openTilt;
   document.getElementById('val-tilt').textContent = `${Math.round(state.openTilt)}°`;
+  document.getElementById('ctrl-hollow-len').value = Math.round(state.hollowLength * 100);
+  document.getElementById('val-hollow-len').textContent = `${Math.round(state.hollowLength * 100)}%`;
+  document.getElementById('ctrl-hollow-angle').value = Math.round(state.hollowAngle * 100);
+  document.getElementById('val-hollow-angle').textContent = `${Math.round(state.hollowAngle * 100)}%`;
   document.getElementById('ctrl-corners').value = state.corners;
   document.getElementById('ctrl-cover-pattern').value = state.coverPattern;
   document.getElementById('ctrl-emblem').value = state.emblem;

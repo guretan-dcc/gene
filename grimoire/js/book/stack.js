@@ -8,13 +8,14 @@ export const STACK_SEGMENTS = 10;
 const THICKNESS_SAMPLES = 8;
 
 // 一番下の紙(底面)の綴じ目側にできる、表紙との間の小さな弧(空洞)。
-// 底面は綴じ目の角で、束の一番上の紙の根元と同じ角度で立ち上がり(紙の向きがそろう)、
+// 底面は綴じ目の角で、束の一番上の紙の根元の角度に dims.hollowAngle をかけた角度で立ち上がり、
 // 小さな弧を描いて表紙に水平に着く。紙の角度に合わせるので、紙が寝ているほど浅く、閉じると無くなる。
+// 弧が続く長さは、綴じ目から小口までの距離の dims.hollowLength 倍。
 // 底面の長さが pageW を超えない・上の紙を突き抜けないよう、形を縦横同じ割合で縮める(fitHollow)
-const HOLLOW_APEX = 0.36;      // 空洞が一番高くなる位置(表紙の座標の x)
-const HOLLOW_END = 0.85;       // 空洞が終わり、底面が表紙に着く位置
+const HOLLOW_APEX_RATIO = 0.42; // 空洞が一番高くなる位置(空洞の長さに対する割合)
 const HOLLOW_CLEARANCE = 0.6;  // 底面の高さは、その場所の束の高さのこの割合まで
-const HOLLOW_MAX_ANGLE = 40 * Math.PI / 180; // 立ち上がりの角度の上限
+const HOLLOW_MAX_ANGLE = 40 * Math.PI / 180; // 紙の根元の角度の上限(これを超える分は立ち上がりに使わない)
+const NO_HOLLOW = Object.freeze({ slope: 0, apex: 0, end: 0 });
 const BOTTOM_SAMPLES = 240;    // 底面の長さを測る折れ線の分割数
 const CLEARANCE_SAMPLES = 120; // 底面が上の紙を突き抜けないか調べる分割数
 
@@ -95,7 +96,10 @@ function memo(key, make) {
 
 // 束の形に効く寸法をまとめた文字列(覚えておく結果の見分けに使う)
 function dimsKey(dims) {
-  return [dims.pageW, dims.minT, dims.maxT, dims.gutter, dims.seamY, dims.fan, dims.edgeSlant, dims.restFold].join('|');
+  return [
+    dims.pageW, dims.minT, dims.maxT, dims.gutter, dims.seamY, dims.fan, dims.edgeSlant, dims.restFold,
+    dims.hollowLength, dims.hollowAngle
+  ].join('|');
 }
 
 /**
@@ -198,8 +202,8 @@ export function foreEdgeX(dims, open) {
  * - 一番上の紙の根元(綴じ目)は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
  *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
  * - 一番下の紙は、根元は表紙の角(背表紙の面の端)にあり、小口の近くでは表紙に平らに載る。綴じ目の近くだけは
- *   一番上の紙の根元と同じ角度で立ち上がる小さな弧で表紙から持ち上がる(空洞)。弧は紙の長さの一部しか
- *   吸収しないが、底面の長さが pageW を超えない範囲に抑える(fitHollow)
+ *   一番上の紙の根元に近い角度で立ち上がる小さな弧で表紙から持ち上がる(空洞。長さと角度は dims.hollowLength / hollowAngle)。
+ *   弧は紙の長さの一部しか吸収しないが、底面の長さが pageW を超えない範囲に抑える(fitHollow)
  * - dims.fan で、開いたときの綴じ目の位置を決める。0 は束の厚みなり(薄い側へずれる)、1 は常に中央
  *
  * 一番上の紙は、根元から長さ length の曲線を積分して作る。根元の向きは、小口の上端がちょうど
@@ -233,11 +237,13 @@ function makeProfile(dims, open, stackT) {
     length = (lo + hi) * 0.5;
   }
   const sheet = buildSheet(length, base, endY, amp);
-  // 空洞: 綴じ目の角で、一番上の紙の根元と同じ角度で立ち上がる。底面は pageW を超えない
+  // 空洞: 綴じ目の角で、一番上の紙の根元の角度(に dims.hollowAngle をかけた角度)で立ち上がる。底面は pageW を超えない
   const angle = Math.atan2(sheet.pts[1].y - sheet.pts[0].y, sheet.pts[1].x - sheet.pts[0].x);
-  const slope = Math.tan(Math.max(0, Math.min(HOLLOW_MAX_ANGLE, angle)));
-  const hollowEnd = Math.min(HOLLOW_END, edgeX * 0.45);
-  const hollow = fitHollow(sheet.pts, edgeX, slope, Math.min(HOLLOW_APEX, hollowEnd * 0.5), hollowEnd, dims.pageW - 5e-4);
+  const slope = Math.tan(Math.max(0, Math.min(HOLLOW_MAX_ANGLE, angle)) * dims.hollowAngle);
+  const hollowEnd = edgeX * dims.hollowLength;
+  const hollow = !(slope >= 1e-6 && hollowEnd >= 1e-6)
+    ? NO_HOLLOW
+    : fitHollow(sheet.pts, edgeX, slope, hollowEnd * HOLLOW_APEX_RATIO, hollowEnd, dims.pageW - 5e-4);
   return { pts: sheet.pts, th0: sheet.th0, alpha, stackT, length, endX: edgeX, hollow };
 }
 

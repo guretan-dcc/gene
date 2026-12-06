@@ -223,6 +223,26 @@
             <p class="text-[10px] leading-snug text-neutral-400">開き切ったときの表紙どうしの傾き。0 は完全に平らに開く。上げると、開き切っても表紙が少し持ち上がった浅いV字で止まる(100% の開き具合がこの姿勢)</p>
           </div>
 
+          <div class="space-y-1">
+            <div class="flex justify-between items-center">
+              <label for="ctrl-hollow-len" class="text-xs text-neutral-600">底面の弧の長さ</label>
+              <span id="val-hollow-len" class="text-[11px] text-neutral-500 tabular-nums">65%</span>
+            </div>
+            <input id="ctrl-hollow-len" type="range" min="0" max="90" step="1" value="65"
+              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+            <p class="text-[10px] leading-snug text-neutral-400">一番下の紙が綴じ目の近くで表紙から持ち上がる弧の長さ(綴じ目から小口までの距離に対する割合)。0 で弧なし。上げるほど、弧が小口の近くまで続く</p>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between items-center">
+              <label for="ctrl-hollow-angle" class="text-xs text-neutral-600">底面の弧の角度</label>
+              <span id="val-hollow-angle" class="text-[11px] text-neutral-500 tabular-nums">65%</span>
+            </div>
+            <input id="ctrl-hollow-angle" type="range" min="0" max="150" step="1" value="65"
+              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
+            <p class="text-[10px] leading-snug text-neutral-400">弧の立ち上がりの角度。100% は一番上の紙の根元と同じ角度で、下げるほどなだらかになる。0 で弧なし。紙の角度が浅いとき(閉じかけ・薄い束)は自然に低くなる</p>
+          </div>
+
           <div class="flex items-center justify-between gap-2">
             <label for="ctrl-corners" class="text-xs text-neutral-600 shrink-0">四隅金具</label>
             <select id="ctrl-corners" class="w-40 bg-neutral-50 border border-neutral-200 rounded-md px-2 py-1 text-xs text-neutral-800 focus:outline-none focus:border-neutral-500">

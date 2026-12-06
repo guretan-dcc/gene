@@ -99,6 +99,16 @@ export function bindUI() {
     document.getElementById('val-tilt').textContent = `${Math.round(state.openTilt)}°`;
     buildBook();
   });
+  document.getElementById('ctrl-hollow-len').addEventListener('input', e => {
+    state.hollowLength = parseFloat(e.target.value) / 100;
+    document.getElementById('val-hollow-len').textContent = `${Math.round(state.hollowLength * 100)}%`;
+    buildBook();
+  });
+  document.getElementById('ctrl-hollow-angle').addEventListener('input', e => {
+    state.hollowAngle = parseFloat(e.target.value) / 100;
+    document.getElementById('val-hollow-angle').textContent = `${Math.round(state.hollowAngle * 100)}%`;
+    buildBook();
+  });
   document.getElementById('ctrl-corners').addEventListener('change', e => {
     state.corners = e.target.value;
     buildBook();
