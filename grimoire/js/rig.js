@@ -16,8 +16,10 @@ export const rig = {
   turningPageGroup: undefined,
   turningFrontMesh: undefined,
   turningBackMesh: undefined,
+  turningEdgeMesh: undefined,
   turningFrontMat: undefined,
   turningBackMat: undefined,
+  turningEdgeMat: undefined,
   toonGradientTex: null,
   leftPageTex: null,
   rightPageTex: null,
@@ -26,4 +28,5 @@ export const rig = {
   spineCoverTex: null,
   leftEdgeTex: null,
   rightEdgeTex: null,
+  turningEdgeTex: null,
 };

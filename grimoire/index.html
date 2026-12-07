@@ -195,12 +195,12 @@
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
-              <label for="ctrl-thick-range" class="text-xs text-neutral-600">厚みの変化の幅</label>
-              <span id="val-thick-range" class="text-[11px] text-neutral-500 tabular-nums">30%</span>
+              <label for="ctrl-page-thick" class="text-xs text-neutral-600">ページ1枚の厚み</label>
+              <span id="val-page-thick" class="text-[11px] text-neutral-500 tabular-nums">0.030</span>
             </div>
-            <input id="ctrl-thick-range" type="range" min="0" max="100" step="1" value="30"
+            <input id="ctrl-page-thick" type="range" min="0" max="0.08" step="0.002" value="0.03"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">最初の見開きから最後の見開きまでに、左右の束の厚みがどれだけ変わるか。めくるたびに加わる厚みと綴じ目のずれは、この幅を見開きの数で割った分になる。下げるほど、めくっても左右の厚みの差があまり変わらない(0 で常に左右同じ)。100% は最初のページで左がごく薄く、最後のページで右がごく薄い</p>
+            <p class="text-[10px] leading-snug text-neutral-400">めくる紙そのものの厚み。めくるたびに左の束がこの分だけ厚くなり、右の束がこの分だけ薄くなる(左右の合計は変わらない)。最初から最後の見開きまでの変化は「この厚み × めくれる回数」で、片側が薄くなりすぎないよう自動で上限がかかる。0 でごく薄い紙になり、左右は常に同じ厚み</p>
           </div>
 
           <div class="space-y-1">

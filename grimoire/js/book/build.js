@@ -2,7 +2,10 @@
 import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
 import { STACK_SEGMENTS } from './stack.js';
-import { buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs, buildTurningPageGeometryWithMorphs } from './geometry.js';
+import {
+  buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs,
+  buildTurningPageGeometryWithMorphs, buildTurningEdgeGeometryWithMorphs
+} from './geometry.js';
 import { makeToonMat } from './materials.js';
 import { disposeObject3D, addCartoonCorners, addSimpleMetalEmblem } from './details.js';
 import { shadeHex } from '../textures/canvas-utils.js';
@@ -39,6 +42,7 @@ export function buildBook() {
   if (rig.spineCoverTex) { rig.spineCoverTex.dispose(); rig.spineCoverTex = null; }
   if (rig.leftEdgeTex) { rig.leftEdgeTex.dispose(); rig.leftEdgeTex = null; }
   if (rig.rightEdgeTex) { rig.rightEdgeTex.dispose(); rig.rightEdgeTex = null; }
+  if (rig.turningEdgeTex) { rig.turningEdgeTex.dispose(); rig.turningEdgeTex = null; }
 
   rig.tabMeshes = [];
 
@@ -283,6 +287,21 @@ export function buildBook() {
   rig.turningBackMesh.name = 'TurningPageBack';
   rig.turningPageGroup.add(rig.turningFrontMesh);
   rig.turningPageGroup.add(rig.turningBackMesh);
+
+  // めくる紙の側面(小口・天地の端・根元)。表と裏の面の間をふさいで、紙に厚み(dims.pageThick)を持たせる
+  rig.turningEdgeTex = createPageEdgeTexture();
+  rig.turningEdgeMat = new THREE.MeshToonMaterial({
+    color: new THREE.Color('#e3ded4'),
+    map: rig.turningEdgeTex,
+    gradientMap: rig.toonGradientTex,
+    flatShading: state.flatShading,
+    side: THREE.FrontSide,
+    morphTargets: true,
+    morphNormals: true
+  });
+  rig.turningEdgeMesh = new THREE.Mesh(buildTurningEdgeGeometryWithMorphs(dims, 14), rig.turningEdgeMat);
+  rig.turningEdgeMesh.name = 'TurningPageEdge';
+  rig.turningPageGroup.add(rig.turningEdgeMesh);
 
   refreshPageTextures();
   updateBookPose();

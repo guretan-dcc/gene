@@ -84,9 +84,9 @@ export function bindUI() {
     document.getElementById('val-thickness').textContent = state.thickness.toFixed(2);
     buildBook();
   });
-  document.getElementById('ctrl-thick-range').addEventListener('input', e => {
-    state.thicknessRange = parseFloat(e.target.value) / 100;
-    document.getElementById('val-thick-range').textContent = `${Math.round(state.thicknessRange * 100)}%`;
+  document.getElementById('ctrl-page-thick').addEventListener('input', e => {
+    state.pageThick = parseFloat(e.target.value);
+    document.getElementById('val-page-thick').textContent = state.pageThick.toFixed(3);
     buildBook();
   });
   document.getElementById('ctrl-slant').addEventListener('input', e => {

@@ -40,12 +40,14 @@ export function applyPageStack(dims, open) {
   applyStackShape(rig.rightBlockMesh.geometry, dims, 1, open, rightT);
   applyStackShape(rig.rightPageMesh.geometry, dims, 1, open, rightT);
 
-  // Sync side page-layer stripe density with stack thickness (anchored at bottom cover)
+  // 束の側面の縞は紙1枚ぶん(縞の間隔 = 紙の厚み)。縞はテクスチャに 16 本あり、下(表紙側)から数える。
+  // めくると、左の束に縞が1本増え、右の束から1本減る
+  const stripe = Math.max(0.006, dims.pageThick);
   if (rig.leftEdgeTex) {
-    rig.leftEdgeTex.repeat.set(1, Math.max(0.35, leftT * 4.2));
+    rig.leftEdgeTex.repeat.set(1, Math.max(0.05, leftT / (16 * stripe)));
   }
   if (rig.rightEdgeTex) {
-    rig.rightEdgeTex.repeat.set(1, Math.max(0.35, rightT * 4.2));
+    rig.rightEdgeTex.repeat.set(1, Math.max(0.05, rightT / (16 * stripe)));
   }
 
   // 見出しタブを束の端に合わせる
@@ -85,22 +87,20 @@ export function applyTurningShapeKeys(p) {
   const seg = Math.min(TURN_STAGE_COUNT - 1, Math.floor(scaled));
   const alpha = scaled - seg;
 
-  for (let i = 0; i < TURN_STAGE_COUNT; i++) {
-    rig.turningFrontMesh.morphTargetInfluences[i] = 0;
-    rig.turningBackMesh.morphTargetInfluences[i] = 0;
-  }
-
-  // seg === 0 blends Basis (Turn_00) -> morph[0] (Turn_17)
-  // seg > 0 blends morph[seg-1] -> morph[seg]
-  if (seg === 0) {
-    rig.turningFrontMesh.morphTargetInfluences[0] = alpha;
-    rig.turningBackMesh.morphTargetInfluences[0] = alpha;
-  } else {
-    rig.turningFrontMesh.morphTargetInfluences[seg - 1] = 1 - alpha;
-    rig.turningBackMesh.morphTargetInfluences[seg - 1] = 1 - alpha;
-    rig.turningFrontMesh.morphTargetInfluences[seg] = alpha;
-    rig.turningBackMesh.morphTargetInfluences[seg] = alpha;
-  }
+  // 表の面・裏の面・側面は、同じシェイプキーで一緒に動く
+  const turnMeshes = [rig.turningFrontMesh, rig.turningBackMesh, rig.turningEdgeMesh].filter(Boolean);
+  turnMeshes.forEach(mesh => {
+    const w = mesh.morphTargetInfluences;
+    for (let i = 0; i < TURN_STAGE_COUNT; i++) w[i] = 0;
+    // seg === 0 blends Basis (Turn_00) -> morph[0] (Turn_17)
+    // seg > 0 blends morph[seg-1] -> morph[seg]
+    if (seg === 0) {
+      w[0] = alpha;
+    } else {
+      w[seg - 1] = 1 - alpha;
+      w[seg] = alpha;
+    }
+  });
 
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
   const dims = getBookDims();

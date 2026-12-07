@@ -18,14 +18,15 @@ export function getBookDims() {
   }
   const t = state.thickness;
   const halfT = t * 0.5;
-  // 左右の束の厚みは、最初の見開きで minT、最後の見開きで maxT(左右の和は常に t)。
-  // 厚みの変化の幅 thicknessRange が 1 なら STACK_MIN_FRAC 〜 (1 - STACK_MIN_FRAC)、小さいほど t/2 に近づき、
-  // 0 なら常に左右同じ。めくるたびに厚みが加わる量(と綴じ目のずれ)は、この幅を見開きの数で割ったもの
-  const range = Math.max(0, Math.min(1, Number.isFinite(state.thicknessRange) ? state.thicknessRange : 0.3));
-  const minFrac = 0.5 - (0.5 - STACK_MIN_FRAC) * range;
-  const minT = t * minFrac;
-  const maxT = t * (1 - minFrac);
-  // 綴じ目の盛り上がりの高さ。厚みの変化の幅には依らない(本の中心の高さが変わらない)
+  // ページ1枚の厚み。めくった紙の厚みで、めくるたびに左の束がこの分だけ厚く、右の束がこの分だけ薄くなる(左右の和は常に t)。
+  // 最初の見開きから最後の見開きまでの変化は「1枚の厚み × めくれる回数」で、中ほどの見開きで左右が同じ厚み t/2 になる。
+  // どちらかの束が薄くなりすぎないよう、変化が STACK_MIN_FRAC 〜 (1 - STACK_MIN_FRAC) に収まる厚みまでに抑える
+  const flips = Math.max(1, state.spreads.length - 1);
+  const wantThick = Number.isFinite(state.pageThick) ? state.pageThick : 0.03;
+  const pageThick = Math.max(0, Math.min(wantThick, t * (1 - 2 * STACK_MIN_FRAC) / flips));
+  const minT = halfT - pageThick * flips * 0.5;
+  const maxT = halfT + pageThick * flips * 0.5;
+  // 綴じ目の盛り上がりの高さ。ページの厚みには依らない(本の中心の高さが変わらない)
   const seamY = t * STACK_MIN_FRAC * 0.78;
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
@@ -45,7 +46,7 @@ export function getBookDims() {
   // 底面の綴じ目側にできる弧(空洞)の長さと立ち上がりの角度。どちらも 0 なら弧は付かない
   const hollowLength = Math.max(0, Math.min(0.9, Number.isFinite(state.hollowLength) ? state.hollowLength : 0.65));
   const hollowAngle = Math.max(0, Math.min(1.5, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.65));
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold, hollowLength, hollowAngle };
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold, hollowLength, hollowAngle, pageThick };
 }
 
 /**

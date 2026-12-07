@@ -45,8 +45,10 @@ function openBody(atlas, dims) {
       const p = stackPoint(profile, dir, u, v);
       return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
     };
-    // 側面の縞の高さ。v は一番厚いときを1とする(積み重なりの縞の間隔をそろえる)
-    const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / dims.maxT));
+    // 側面の縞の高さ。縞の間隔は紙1枚の厚み(薄くて縞が絵に収まらないときは、一番厚い束に縞が 16 本入る間隔)。
+    // 絵の縞は 16 本なので、v = 高さ / (縞の間隔 × 16)
+    const stripeH = Math.max(dims.pageThick, dims.maxT / 16);
+    const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / (stripeH * 16)));
     for (const z of [-pageH / 2, pageH / 2]) {
       for (let i = 0; i < BODY_SEGMENTS; i++) {
         const u0 = i / BODY_SEGMENTS;

@@ -69,6 +69,61 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
   return geo;
 }
 
+// めくる紙の厚み(表の面と裏の面の間)。厚みが 0 でも、2 つの面が重ならないよう最低限だけ離す
+const TURN_FACE_GAP = 0.0028;
+// 表の面を基準の曲線から浮かせる量(束の紙面と重ならないように)
+const TURN_FRONT_LIFT = 0.0014;
+// 側面の縞は、紙1枚の厚みの間に縞1本分(テクスチャは縞が 16 本)
+const TURN_EDGE_V = 1 / 16;
+// 束の上に載っているとき、紙の天地の端の面が束の側面と同じ平面にならないよう、紙の高さを両側から少しだけ詰める
+const TURN_Z_INSET = 0.0015;
+
+// めくる紙の高さ(天地)。紙の側面の組み立てと同じ値を使う
+function turnPageHeight(dims) {
+  return dims.pageH - TURN_Z_INSET * 2;
+}
+
+export function turnSlabThickness(dims) {
+  return Math.max(dims.pageThick || 0, TURN_FACE_GAP);
+}
+
+/**
+ * めくる紙の、表(front)または裏(back)の面の上の1点(めくる紙の座標系)。
+ * 基準の曲線 ref は、紙が右の束に載っているとき(p=0)は表の面、左の束に載っているとき(p=1)は裏の面が、束の一番上の紙に重なる。
+ * 表と裏の面は、曲線の法線 n(p=0 では上向き、p=1 では下向き)の方向に、次の位置にある。
+ *   表の面: ε から thick へ(ε は束の紙面と重ならないための浮き)
+ *   裏の面: ε - thick から 0 へ
+ * どちらも p に比例して動くので、間隔は常に thick のまま、
+ * p=0 では表の面が右の束の一番上(ε だけ上)、紙の本体は束の中。
+ * p=1 では上を向く裏の面が、厚みの増えた左の束の一番上にぴったり重なり、紙の本体は束の中、になる。
+ */
+function slabPoint(curvePts, u, z, side, p, thick) {
+  const pt = evalCurveAt(curvePts, u);
+  const nx = -Math.sin(pt.theta);
+  const ny = Math.cos(pt.theta);
+  const offset = side === 'front'
+    ? TURN_FRONT_LIFT + (thick - TURN_FRONT_LIFT) * p
+    : (TURN_FRONT_LIFT - thick) * (1 - p);
+  return [pt.x + nx * offset, pt.y + ny * offset, z];
+}
+
+// 位置の配列(各段階 p ごと)から、シェイプキー付きのジオメトリにする
+function applyTurnMorphs(geo, stagePositions) {
+  const stageNames = ['Turn_17', 'Turn_33', 'Turn_50', 'Turn_67', 'Turn_83', 'Turn_100'];
+  const morphPos = [];
+  const morphNorm = [];
+  for (let s = 1; s <= TURN_STAGE_COUNT; s++) {
+    const targetPos = stagePositions(s / TURN_STAGE_COUNT);
+    const posAttr = new THREE.BufferAttribute(targetPos, 3);
+    posAttr.name = stageNames[s - 1];
+    morphPos.push(posAttr);
+    morphNorm.push(new THREE.BufferAttribute(computeMorphNormals(geo, targetPos), 3));
+  }
+  geo.morphAttributes.position = morphPos;
+  geo.morphAttributes.normal = morphNorm;
+  geo.morphTargetsRelative = false;
+}
+
 /**
  * Builds the turning page front or back surface with 6 progressive Shape Keys:
  *   Basis:    Turn_00 (resting on right page)
@@ -79,9 +134,10 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
  *   morph[4]: Turn_83
  *   morph[5]: Turn_100 (resting on left page)
  * Back face reverses winding and bakes u = 1 - u directly into UV for clean GLB/Unity export.
+ * 表と裏の面は紙の厚み(dims.pageThick)だけ離れていて、その間は buildTurningEdgeGeometryWithMorphs の側面でふさぐ。
  */
 export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
-  const geo = new THREE.PlaneGeometry(dims.pageW, dims.pageH, segX, 1);
+  const geo = new THREE.PlaneGeometry(dims.pageW, turnPageHeight(dims), segX, 1);
   geo.rotateX(-Math.PI / 2);
 
   if (isBack) {
@@ -105,44 +161,76 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
 
   const baseSrc = Float32Array.from(geo.attributes.position.array);
   const count = geo.attributes.position.count;
-  const normalOffset = isBack ? -0.0014 : 0.0014;
+  const thick = turnSlabThickness(dims);
 
   const makeStagePositions = p => {
     const curvePts = sampleTurnPageCurve(segX, p, dims);
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const bx = baseSrc[i * 3];
-      const bz = baseSrc[i * 3 + 2];
-      const u = (bx + dims.pageW * 0.5) / dims.pageW;
-      const pt = evalCurveAt(curvePts, u);
-      const nx = -Math.sin(pt.theta);
-      const ny = Math.cos(pt.theta);
-      arr[i * 3] = pt.x + nx * normalOffset;
-      arr[i * 3 + 1] = pt.y + ny * normalOffset;
-      arr[i * 3 + 2] = bz;
+      const u = (baseSrc[i * 3] + dims.pageW * 0.5) / dims.pageW;
+      arr.set(slabPoint(curvePts, u, baseSrc[i * 3 + 2], isBack ? 'back' : 'front', p, thick), i * 3);
     }
     return arr;
   };
 
-  const posBasis = makeStagePositions(0);
-  geo.setAttribute('position', new THREE.BufferAttribute(posBasis, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(makeStagePositions(0), 3));
   geo.computeVertexNormals();
+  applyTurnMorphs(geo, makeStagePositions);
+  return geo;
+}
 
-  const stageNames = ['Turn_17', 'Turn_33', 'Turn_50', 'Turn_67', 'Turn_83', 'Turn_100'];
-  const morphPos = [];
-  const morphNorm = [];
+/**
+ * めくる紙の側面(小口・天地の端・根元)。表の面と裏の面の間をふさいで、紙を厚みのある板にする。
+ * 面ごとに頂点を分けて、辺は角のまま(なめらかにつながない)。表・裏の面と同じシェイプキーで動く。
+ */
+export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
+  const half = turnPageHeight(dims) * 0.5;
+  const thick = turnSlabThickness(dims);
+  const verts = []; // { u, z, side }
+  const uvs = [];
+  const index = [];
+  const add = (u, z, side, uvx) => {
+    verts.push({ u, z, side });
+    uvs.push(uvx, side === 'front' ? 0 : TURN_EDGE_V);
+    return verts.length - 1;
+  };
+  const tri = (a, b, c) => index.push(a, b, c);
 
-  for (let s = 1; s <= TURN_STAGE_COUNT; s++) {
-    const p = s / TURN_STAGE_COUNT;
-    const targetPos = makeStagePositions(p);
-    const posAttr = new THREE.BufferAttribute(targetPos, 3);
-    posAttr.name = stageNames[s - 1];
-    morphPos.push(posAttr);
-    morphNorm.push(new THREE.BufferAttribute(computeMorphNormals(geo, targetPos), 3));
+  // 天地の端(z = +half は手前、-half は奥)。外向きの法線は手前が +z、奥が -z
+  for (const sign of [1, -1]) {
+    const rows = [];
+    for (let i = 0; i <= segX; i++) {
+      const u = i / segX;
+      rows.push([add(u, sign * half, 'front', u), add(u, sign * half, 'back', u)]);
+    }
+    for (let i = 0; i < segX; i++) {
+      const [f0, b0] = rows[i];
+      const [f1, b1] = rows[i + 1];
+      if (sign > 0) { tri(f0, b0, b1); tri(f0, b1, f1); } else { tri(f0, b1, b0); tri(f0, f1, b1); }
+    }
+  }
+  // 小口(u = 1。外向きは紙の向き)と根元(u = 0。外向きは逆)
+  for (const u of [1, 0]) {
+    const f0 = add(u, -half, 'front', 0);
+    const f1 = add(u, half, 'front', 1);
+    const b0 = add(u, -half, 'back', 0);
+    const b1 = add(u, half, 'back', 1);
+    if (u === 1) { tri(f0, b1, b0); tri(f0, f1, b1); } else { tri(f0, b0, b1); tri(f0, b1, f1); }
   }
 
-  geo.morphAttributes.position = morphPos;
-  geo.morphAttributes.normal = morphNorm;
-  geo.morphTargetsRelative = false;
+  const count = verts.length;
+  const makeStagePositions = p => {
+    const curvePts = sampleTurnPageCurve(segX, p, dims);
+    const arr = new Float32Array(count * 3);
+    verts.forEach((v, i) => arr.set(slabPoint(curvePts, v.u, v.z, v.side, p, thick), i * 3));
+    return arr;
+  };
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(makeStagePositions(0), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  applyTurnMorphs(geo, makeStagePositions);
   return geo;
 }
