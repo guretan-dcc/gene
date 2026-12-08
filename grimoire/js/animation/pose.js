@@ -2,10 +2,15 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
-import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
+import { applyStackShape, foldAngle, valleyPoint, rootGap } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
+
+// 空中の紙の下にあく、根元のすき間を埋める板(束の紙面より少しだけ低い高さに上面を置く)
+const ROOT_FILL_HEIGHT = 0.012;
+const ROOT_FILL_TOP = 0.0035;
+const ROOT_FILL_OVERLAP = 0.004;
 
 export function refreshPageTextures() {
   const spread = state.spreads[state.currentSpread];
@@ -34,14 +39,17 @@ export function refreshPageTextures() {
 export function applyPageStack(dims, open) {
   if (!rig.leftBlockMesh || !rig.rightBlockMesh || !rig.leftPageMesh || !rig.rightPageMesh) return;
 
-  const { leftT, rightT } = getStackThicknesses(dims);
+  // めくっている最中は、紙の動きに合わせて左右の束の厚みが変わる(book/dimensions.js の getStackThicknesses)
+  const turn = getTurnState();
+  const stack = getStackThicknesses(dims, turn);
+  const { leftT, rightT } = stack;
   applyStackShape(rig.leftBlockMesh.geometry, dims, -1, open, leftT);
   applyStackShape(rig.leftPageMesh.geometry, dims, -1, open, leftT);
   applyStackShape(rig.rightBlockMesh.geometry, dims, 1, open, rightT);
   applyStackShape(rig.rightPageMesh.geometry, dims, 1, open, rightT);
 
   // 束の側面の縞は紙1枚ぶん(縞の間隔 = 紙の厚み)。縞はテクスチャに 16 本あり、下(表紙側)から数える。
-  // めくると、左の束に縞が1本増え、右の束から1本減る
+  // 束の厚みは紙の枚数ぶんなので、縞はちょうど枚数だけ並ぶ。めくると、左の束に縞が1本増え、右の束から1本減る
   const stripe = Math.max(0.006, dims.pageThick);
   if (rig.leftEdgeTex) {
     rig.leftEdgeTex.repeat.set(1, Math.max(0.05, leftT / (16 * stripe)));
@@ -54,19 +62,37 @@ export function applyPageStack(dims, open) {
   const tabSpreads = getTabSpreads(state.spreads);
   rig.tabMeshes.forEach((pair, i) => {
     if (i >= tabSpreads.length) return;
-    const at = getTabPlacement(dims, open, i, tabSpreads, state.spreadVisual, state.spreads.length);
+    const at = getTabPlacement(dims, open, i, tabSpreads, state.spreads.length, stack);
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
     (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
   });
 
-  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)に合わせる
+  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)に合わせる。
+  // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる
   if (rig.turningPageGroup) {
-    const valley = valleyPoint(dims, open, leftT);
+    const valley = valleyPoint(dims, open, leftT, rightT);
     rig.turningPageGroup.position.set(valley.x, valley.y + 0.009, 0);
+    // すき間には、紙の色の細い板を敷く(根元の高さに合わせ、両側の束の下へ少しもぐらせる)
+    if (rig.rootFillMesh) {
+      const gap = rootGap(dims, open, leftT, rightT);
+      const show = Boolean(turn) && gap > 1e-4;
+      rig.rootFillMesh.visible = show;
+      if (show) {
+        rig.rootFillMesh.scale.set(gap + ROOT_FILL_OVERLAP * 2, ROOT_FILL_HEIGHT, dims.pageH - 0.004);
+        rig.rootFillMesh.position.set(valley.x, valley.y + ROOT_FILL_TOP - ROOT_FILL_HEIGHT * 0.5, 0);
+      }
+    }
   }
 
   updateShapeKeyReadout(open, leftT, rightT, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);
+}
+
+// めくっている最中の状態(base: めくる紙の下の小さいほうの見開き番号、p: 0 右 〜 1 左)。めくっていないときは null
+export function getTurnState() {
+  if (flipAnim.manualScrub) return { base: flipAnim.turnBase, p: flipAnim.scrubProgress };
+  if (flipAnim.active) return { base: flipAnim.turnBase, p: getActiveTurnProgress() };
+  return null;
 }
 
 export function getActiveTurnProgress() {
@@ -103,8 +129,9 @@ export function applyTurningShapeKeys(p) {
   });
 
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
+  // (そのときの左右の束の厚みで合わせる。束の厚みは紙が離れる・降りる間にだけ変わる)
   const dims = getBookDims();
-  const { leftT, rightT } = getStackThicknesses(dims);
+  const { leftT, rightT } = getStackThicknesses(dims, { base: flipAnim.turnBase, p: clamped });
   const slopeMid = getStackSlope(dims.halfT, dims);
   const slopeRight = getStackSlope(rightT, dims);
   const slopeLeft = getStackSlope(leftT, dims);

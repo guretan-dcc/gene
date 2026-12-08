@@ -12,23 +12,16 @@ export function getTabSpreads(spreads) {
   return Array.from({ length: count }, (_, i) => Math.floor(i * spreads.length / count));
 }
 
-// ratio: 束の厚みの割合(0〜1)、v: 束の下からの高さの割合。外側を正とした距離と高さを返す
-function edgePoint(dims, ratio, open, v) {
-  const stackT = dims.minT + (dims.maxT - dims.minT) * ratio;
-  return stackEdgePoint(dims, open, stackT, v);
-}
-
-// 読み終えた見出しは左の束、これからの見出しは右の束の、そのページの高さに付く
-// fixedRatio を指定すると、束の厚みをその割合に固定する
-export function getTabPlacement(dims, open, tabIndex, tabSpreads, spreadVisual, spreadCount, fixedRatio) {
+// 読み終えた見出しは左の束、これからの見出しは右の束の、そのページの高さに付く。
+// stack は getStackThicknesses の結果(束の厚み leftT / rightT と、束が見開き何枚ぶんかの leftCount / rightCount、左右の境目 sideCount)。
+// 束の厚みと枚数をそのまま使うので、めくっている最中も、タブは実際の束の端に付く
+export function getTabPlacement(dims, open, tabIndex, tabSpreads, spreadCount, stack) {
   const target = tabSpreads[tabIndex];
-  const left = target <= spreadVisual + 0.5;
-  const last = Math.max(1, spreadCount - 1);
-  const ratio = fixedRatio ?? Math.max(0, Math.min(1, spreadVisual / last));
+  const left = target <= stack.sideCount + 0.5;
   const v = left
-    ? (target + 0.5) / (spreadVisual + 0.5)
-    : 1 - (target - spreadVisual) / (spreadCount - spreadVisual);
-  const edge = edgePoint(dims, left ? ratio : 1 - ratio, open, Math.max(0.08, Math.min(0.96, v)));
+    ? (target + 0.5) / (stack.leftCount + 0.5)
+    : 1 - (target - stack.rightCount) / (spreadCount - stack.rightCount);
+  const edge = stackEdgePoint(dims, open, left ? stack.leftT : stack.rightT, Math.max(0.08, Math.min(0.96, v)));
   const n = tabSpreads.length;
   return {
     left,

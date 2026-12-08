@@ -58,23 +58,35 @@ export function endManualScrub() {
   updateBookPose();
 }
 
+// 1枚をめくる速さ(1 秒あたりの進み)。何枚も先へ飛ぶときは、残りの枚数が増えるごとに速くする
+const FLIP_SPEED = 1.75;
+const FLIP_SPEED_PER_EXTRA = 0.9;
+const FLIP_SPEED_MAX = 4.5;
+
+// 隣の見開きへ、紙を1枚めくり始める。紙は1枚ずつしか動かさない(束の厚みも1枚ぶんずつ移る)
+function beginTurn(fromSpread, toSpread) {
+  prepareTurningTextures(fromSpread, toSpread);
+  flipAnim.active = true;
+  flipAnim.dir = toSpread > fromSpread ? 1 : -1;
+  flipAnim.progress = 0;
+  flipAnim.fromSpread = fromSpread;
+  flipAnim.nextSpread = toSpread;
+  flipAnim.turnBase = Math.min(fromSpread, toSpread);
+  rig.turningPageGroup.visible = true;
+  applyTurningShapeKeys(flipAnim.dir === 1 ? 0 : 1);
+  applyPageStack(getBookDims(), state.openCurrent);
+}
+
 export function startPageFlipTo(targetSpread) {
   if (flipAnim.active) return;
   if (state.openTarget < 0.5 || state.openCurrent < 0.92) return;
   if (targetSpread < 0 || targetSpread >= state.spreads.length || targetSpread === state.currentSpread) return;
 
   endManualScrub();
-  const dir = targetSpread > state.currentSpread ? 1 : -1;
-  prepareTurningTextures(state.currentSpread, targetSpread);
-
-  flipAnim.active = true;
-  flipAnim.dir = dir;
-  flipAnim.progress = 0;
-  flipAnim.fromSpread = state.currentSpread;
-  flipAnim.nextSpread = targetSpread;
-  rig.turningPageGroup.visible = true;
-  applyTurningShapeKeys(dir === 1 ? 0 : 1);
-  applyPageStack(getBookDims(), state.openCurrent);
+  const distance = Math.abs(targetSpread - state.currentSpread);
+  flipAnim.goalSpread = targetSpread;
+  flipAnim.speed = Math.min(FLIP_SPEED_MAX, FLIP_SPEED + FLIP_SPEED_PER_EXTRA * (distance - 1));
+  beginTurn(state.currentSpread, state.currentSpread + (targetSpread > state.currentSpread ? 1 : -1));
 }
 
 export function startPageFlip(dir) {
@@ -84,14 +96,20 @@ export function startPageFlip(dir) {
 export function updateFlipAnimation(dt) {
   if (!flipAnim.active) return;
 
-  flipAnim.progress += dt * 1.75;
+  flipAnim.progress += dt * flipAnim.speed;
   if (flipAnim.progress >= 1.0) {
-    flipAnim.active = false;
-    flipAnim.progress = 0;
-    rig.turningPageGroup.visible = false;
+    // 紙が着地した。見開きを1つ進める
     state.currentSpread = flipAnim.nextSpread;
     state.spreadVisual = state.currentSpread;
     refreshPageTextures();
+    if (state.currentSpread !== flipAnim.goalSpread) {
+      // まだ先へ進むので、続けて次の1枚をめくる
+      beginTurn(state.currentSpread, state.currentSpread + (flipAnim.goalSpread > state.currentSpread ? 1 : -1));
+      return;
+    }
+    flipAnim.active = false;
+    flipAnim.progress = 0;
+    rig.turningPageGroup.visible = false;
     updateBookPose();
     syncPageEditorFromState();
     updateNavUI();

@@ -303,6 +303,17 @@ export function buildBook() {
   rig.turningEdgeMesh.name = 'TurningPageEdge';
   rig.turningPageGroup.add(rig.turningEdgeMesh);
 
+  // めくる紙が空中にある間は、左右の束の根元の間にすき間があく。奥の背表紙が透けないよう、紙の色の細い板を敷く(めくっている間だけ表示。大きさは pose.js で決める)
+  const rootFillMat = new THREE.MeshToonMaterial({
+    color: new THREE.Color('#d9d3c6'),
+    gradientMap: rig.toonGradientTex,
+    flatShading: state.flatShading
+  });
+  rig.rootFillMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), rootFillMat);
+  rig.rootFillMesh.name = 'PageRootFill';
+  rig.rootFillMesh.visible = false;
+  rig.spineRig.add(rig.rootFillMesh);
+
   refreshPageTextures();
   updateBookPose();
 }

@@ -4,7 +4,7 @@ import { getBookDims } from '../book/dimensions.js';
 import { buildBook } from '../book/build.js';
 import { refreshPageTextures, updateBookPose, applyPageStack, applyTurningShapeKeys } from '../animation/pose.js';
 import { prepareTurningTextures, endManualScrub, startPageFlip } from '../animation/flip.js';
-import { updateNavUI, toggleBookOpen, randomizeBook, syncPageEditorFromState } from './panels.js';
+import { updateNavUI, toggleBookOpen, randomizeBook, syncPageEditorFromState, updatePageThickLabel } from './panels.js';
 import { exportCanvasPNG, exportSpreadTexture } from '../export/image.js';
 import { exportOBJ, exportGLB } from '../export/models.js';
 import { copyJSON, applyJSON } from '../export/settings-json.js';
@@ -82,11 +82,12 @@ export function bindUI() {
   document.getElementById('ctrl-thickness').addEventListener('input', e => {
     state.thickness = parseFloat(e.target.value);
     document.getElementById('val-thickness').textContent = state.thickness.toFixed(2);
+    updatePageThickLabel();
     buildBook();
   });
   document.getElementById('ctrl-page-thick').addEventListener('input', e => {
     state.pageThick = parseFloat(e.target.value);
-    document.getElementById('val-page-thick').textContent = state.pageThick.toFixed(3);
+    updatePageThickLabel();
     buildBook();
   });
   document.getElementById('ctrl-slant').addEventListener('input', e => {
@@ -208,6 +209,7 @@ export function bindUI() {
 
     flipAnim.scrubProgress = p;
     const baseSpread = nextIdx > state.currentSpread ? state.currentSpread : nextIdx;
+    flipAnim.turnBase = baseSpread;
     state.spreadVisual = baseSpread + p;
     if (valEl) valEl.textContent = `${Math.round(p * 100)}%`;
 

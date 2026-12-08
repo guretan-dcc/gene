@@ -263,10 +263,20 @@ export function stackPoint(profile, dir, u, v) {
   };
 }
 
-// 綴じ目(左右の束の一番上の紙が出会う点)の、背表紙の面に沿った位置(本の中心が 0)と高さ
-export function valleyPoint(dims, open, leftT) {
+// 綴じ目(左右の束の一番上の紙が出会う点)の、背表紙の面に沿った位置(本の中心が 0)と高さ。
+// 左右の束の厚みの和が t(背表紙の幅)のときは、左右の根元は同じ点で出会う(rightT を省くと、その場合の点)。
+// めくる紙が空中にある間は、和が紙1枚ぶん少なくて根元の間にすき間があくので、その真ん中を返す(紙はそこに立つ)
+export function valleyPoint(dims, open, leftT, rightT = dims.t - leftT) {
   const { bend } = foldInfo(dims, open);
-  return { x: -dims.gutter + topBase(dims, open, leftT), y: bend * dims.seamY };
+  const left = -dims.gutter + topBase(dims, open, leftT);
+  const right = dims.gutter - topBase(dims, open, rightT);
+  return { x: (left + right) * 0.5, y: bend * dims.seamY };
+}
+
+// 左右の束の一番上の紙の根元の間のすき間(右の根元 - 左の根元)。厚みの和が t なら 0。
+// めくる紙が空中にある間は和が紙1枚ぶん少なく、(1 - cosF * fan) * 紙1枚の厚み までのすき間があく
+export function rootGap(dims, open, leftT, rightT) {
+  return (dims.gutter - topBase(dims, open, rightT)) - (-dims.gutter + topBase(dims, open, leftT));
 }
 
 // 小口の点(外側を正とした距離と高さ)

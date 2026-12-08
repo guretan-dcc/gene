@@ -2,6 +2,7 @@
 import { PRESETS, BG_PRESETS } from '../data/presets.js';
 import { state, flipAnim } from '../state.js';
 import { buildBook } from '../book/build.js';
+import { getBookDims } from '../book/dimensions.js';
 import { refreshPageTextures, updateBookPose } from '../animation/pose.js';
 import { endManualScrub, startPageFlipTo } from '../animation/flip.js';
 import { MAGIC_PAGE_TYPES } from '../textures/magic.js';
@@ -97,6 +98,16 @@ export function renderSpreadButtons() {
   });
 }
 
+// ページ1枚の厚みの表示。束は紙の枚数で数えるので、実際に使う厚み(本の厚みがちょうど整数枚になる値)と、本全体の紙の枚数も出す
+export function updatePageThickLabel() {
+  const label = document.getElementById('val-page-thick');
+  if (!label) return;
+  const dims = getBookDims();
+  label.textContent = dims.pageCount > 0
+    ? `${dims.pageThick.toFixed(3)}(紙${dims.pageCount}枚)`
+    : '0.000';
+}
+
 export function syncControlsFromState() {
   document.getElementById('ctrl-cover-color').value = state.coverColor;
   document.getElementById('ctrl-metal-color').value = state.metalColor;
@@ -106,7 +117,7 @@ export function syncControlsFromState() {
   document.getElementById('ctrl-thickness').value = state.thickness;
   document.getElementById('val-thickness').textContent = Number(state.thickness).toFixed(2);
   document.getElementById('ctrl-page-thick').value = state.pageThick;
-  document.getElementById('val-page-thick').textContent = Number(state.pageThick).toFixed(3);
+  updatePageThickLabel();
   document.getElementById('ctrl-slant').value = state.edgeSlant;
   document.getElementById('val-slant').textContent = `${Math.round(state.edgeSlant)}°`;
   document.getElementById('ctrl-fan').value = state.pageFan;

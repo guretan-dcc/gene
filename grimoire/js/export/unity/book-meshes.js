@@ -114,8 +114,10 @@ function openSpread(atlas, dims, index) {
 
   if (state.tabs) {
     const tabSpreads = getTabSpreads(state.spreads);
+    // 束は左右とも真ん中の厚み(halfT)。見開き index のときの、左右の束の枚数で付ける
+    const stack = { leftT: halfT, rightT: halfT, leftCount: index, rightCount: index, sideCount: index };
     tabSpreads.forEach((_, i) => {
-      const at = getTabPlacement(dims, 1, i, tabSpreads, index, state.spreads.length, 0.5);
+      const at = getTabPlacement(dims, 1, i, tabSpreads, state.spreads.length, stack);
       const half = [TAB_SIZE.w / 2, TAB_SIZE.h / 2, TAB_SIZE.d / 2];
       const center = [(at.left ? -g : g) + at.x, ct + at.y, at.z];
       // タブも、付いている側の束と同じ向きに回す
