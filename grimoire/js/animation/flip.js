@@ -87,6 +87,8 @@ export function startPageFlipTo(targetSpread) {
   flipAnim.goalSpread = targetSpread;
   flipAnim.speed = Math.min(FLIP_SPEED_MAX, FLIP_SPEED + FLIP_SPEED_PER_EXTRA * (distance - 1));
   beginTurn(state.currentSpread, state.currentSpread + (targetSpread > state.currentSpread ? 1 : -1));
+  // 押した瞬間から、番号と「‹ ›」の表示を行き先に合わせる
+  updateNavUI();
 }
 
 export function startPageFlip(dir) {

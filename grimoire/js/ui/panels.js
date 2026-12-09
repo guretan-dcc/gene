@@ -69,6 +69,24 @@ export function renderBgSwatches() {
   });
 }
 
+// 見開きの番号ボタンの見た目。選んでいる見開きは、すぐ下のタブと同じ「選択中」の色にする
+const SPREAD_BTN_BASE = 'spread-select-btn flex-1 min-w-[1.75rem] rounded-md py-1.5 text-xs font-medium tabular-nums transition';
+
+// いま選んでいる見開き。めくっている間は、押した瞬間から行き先を指す
+function shownSpread() {
+  return flipAnim.active ? flipAnim.goalSpread : state.currentSpread;
+}
+
+function updateSpreadButtons() {
+  const shown = shownSpread();
+  document.querySelectorAll('.spread-select-btn').forEach(btn => {
+    const active = Number(btn.dataset.spread) === shown;
+    btn.className = `${SPREAD_BTN_BASE} ${active ? 'tab-btn-active' : 'tab-btn-inactive'}`;
+    if (active) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+  });
+}
+
 export function renderSpreadButtons() {
   const group = document.getElementById('spread-selector-group');
   if (!group) return;
@@ -79,7 +97,8 @@ export function renderSpreadButtons() {
     btn.type = 'button';
     btn.dataset.spread = String(idx);
     btn.textContent = String(idx + 1);
-    btn.className = 'spread-select-btn px-2 py-1 rounded-md text-xs font-medium transition';
+    btn.title = `見開き ${idx + 1}`;
+    btn.className = `${SPREAD_BTN_BASE} tab-btn-inactive`;
     btn.addEventListener('click', () => {
       if (flipAnim.active || idx === state.currentSpread) return;
       if (state.openTarget > 0.5 && state.openCurrent > 0.92) {
@@ -96,6 +115,7 @@ export function renderSpreadButtons() {
     });
     group.appendChild(btn);
   });
+  updateSpreadButtons();
 }
 
 // ページ1枚の厚みの表示。束は紙の枚数で数えるので、実際に使う厚み(本の厚みがちょうど整数枚になる値)と、本全体の紙の枚数も出す
@@ -156,22 +176,24 @@ export function syncPageEditorFromState() {
   document.getElementById('ctrl-right-title').value = spread.right.title;
   document.getElementById('ctrl-right-items').value = spread.right.items.join(', ');
 
-  document.querySelectorAll('.spread-select-btn').forEach(btn => {
-    const idx = Number(btn.dataset.spread);
-    if (idx === state.currentSpread) {
-      btn.className = 'spread-select-btn px-2 py-1 rounded-md text-xs font-medium transition bg-neutral-900 text-white';
-    } else {
-      btn.className = 'spread-select-btn px-2 py-1 rounded-md text-xs font-medium transition bg-neutral-100 text-neutral-600 hover:bg-neutral-200';
-    }
-  });
+  // ページタブの見出し(いま中身を編集している見開き)
+  const editing = document.getElementById('editing-spread');
+  if (editing) editing.textContent = `${state.currentSpread + 1} / ${state.spreads.length}`;
+
+  updateSpreadButtons();
 }
 
 export function updateNavUI() {
   const isOpen = state.openTarget > 0.5;
+  const shown = shownSpread();
   document.getElementById('open-btn-label').textContent = isOpen ? '閉じる' : '開く';
-  document.getElementById('btn-prev-page').disabled = !isOpen || state.currentSpread === 0;
-  document.getElementById('btn-next-page').disabled = !isOpen || state.currentSpread >= state.spreads.length - 1;
-  document.getElementById('spread-indicator').textContent = `${state.currentSpread + 1} / ${state.spreads.length}`;
+  // 下の操作バーと、右パネルの一番上にある「‹ ›」は、同じ条件で押せなくなる
+  document.querySelectorAll('[data-page-step]').forEach(btn => {
+    const to = shown + Number(btn.dataset.pageStep);
+    btn.disabled = !isOpen || to < 0 || to >= state.spreads.length;
+  });
+  document.getElementById('spread-indicator').textContent = `${shown + 1} / ${state.spreads.length}`;
+  updateSpreadButtons();
 }
 
 export function toggleBookOpen() {

@@ -53,8 +53,10 @@ export function bindUI() {
 
   // Playback bar
   document.getElementById('btn-toggle-open').addEventListener('click', toggleBookOpen);
-  document.getElementById('btn-prev-page').addEventListener('click', () => startPageFlip(-1));
-  document.getElementById('btn-next-page').addEventListener('click', () => startPageFlip(1));
+  // ページ送り。下の操作バーも、右パネルの一番上の切り替えも、同じ動きにする
+  document.querySelectorAll('[data-page-step]').forEach(btn => {
+    btn.addEventListener('click', () => startPageFlip(Number(btn.dataset.pageStep)));
+  });
 
   // Appearance controls
   document.getElementById('btn-randomize').addEventListener('click', randomizeBook);

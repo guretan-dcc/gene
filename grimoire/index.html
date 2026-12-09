@@ -56,9 +56,9 @@
     </div>
 
     <!-- Minimal Bottom Playback Bar -->
-    <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
-      <div class="bg-white/85 backdrop-blur-sm border border-black/10 shadow-sm rounded-full px-1.5 py-1 flex items-center gap-1">
-        <button id="btn-prev-page" type="button" aria-label="前のページ"
+    <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-max">
+      <div class="bg-white/85 backdrop-blur-sm border border-black/10 shadow-sm rounded-full px-1.5 py-1 flex items-center gap-1 whitespace-nowrap">
+        <button id="btn-prev-page" type="button" data-page-step="-1" aria-label="前のページ"
           class="w-8 h-8 rounded-full hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none transition text-neutral-700 text-sm font-medium flex items-center justify-center">
           ‹
         </button>
@@ -68,7 +68,7 @@
           <span id="open-btn-label">閉じる</span>
         </button>
 
-        <button id="btn-next-page" type="button" aria-label="次のページ"
+        <button id="btn-next-page" type="button" data-page-step="1" aria-label="次のページ"
           class="w-8 h-8 rounded-full hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none transition text-neutral-700 text-sm font-medium flex items-center justify-center">
           ›
         </button>
@@ -102,6 +102,21 @@
         <a href="../projectile/" class="px-2 py-0.5 rounded text-neutral-500 hover:text-neutral-900">射出</a>
         <a href="../explosion/" class="px-2 py-0.5 rounded text-neutral-500 hover:text-neutral-900">爆発</a>
       </nav>
+    </div>
+
+    <!-- ページ(見開き)の切り替え。どのタブを開いていても、ここから切り替えられる -->
+    <div id="page-switch" role="group" aria-label="見開きの切り替え" class="flex items-center gap-1 px-2 pt-2 shrink-0 bg-neutral-50/70">
+      <button id="btn-page-prev" type="button" data-page-step="-1" aria-label="前のページ" title="前のページ"
+        class="shrink-0 w-8 rounded-md py-1.5 text-sm leading-4 font-medium text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none transition">
+        ‹
+      </button>
+      <div id="spread-selector-group" class="flex flex-wrap flex-1 gap-1">
+        <!-- Populated by JS -->
+      </div>
+      <button id="btn-page-next" type="button" data-page-step="1" aria-label="次のページ" title="次のページ"
+        class="shrink-0 w-8 rounded-md py-1.5 text-sm leading-4 font-medium text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none transition">
+        ›
+      </button>
     </div>
 
     <!-- Compact 3-Tab Switcher -->
@@ -306,12 +321,8 @@
       <!-- TAB 2: UI PAGES EDITOR                                           -->
       <!-- ================================================================ -->
       <section id="panel-pages" class="tab-panel hidden space-y-4">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-semibold text-neutral-500">見開き選択</span>
-          <div id="spread-selector-group" class="flex gap-1">
-            <!-- Populated by JS -->
-          </div>
-        </div>
+        <!-- 見開きの切り替えは右パネルの一番上。ここでは、選んでいる見開きの中身を編集する -->
+        <span class="block text-[11px] font-semibold text-neutral-500">見開き <span id="editing-spread" class="tabular-nums">1 / 5</span> の内容</span>
 
         <!-- Left Page -->
         <div class="space-y-2 pt-2 border-t border-neutral-100">
