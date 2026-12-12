@@ -2,15 +2,10 @@
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
-import { applyStackShape, foldAngle, valleyPoint, rootGap } from '../book/stack.js';
+import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
-
-// 空中の紙の下にあく、根元のすき間を埋める板(束の紙面より少しだけ低い高さに上面を置く)
-const ROOT_FILL_HEIGHT = 0.012;
-const ROOT_FILL_TOP = 0.0035;
-const ROOT_FILL_OVERLAP = 0.004;
 
 export function refreshPageTextures() {
   const spread = state.spreads[state.currentSpread];
@@ -68,21 +63,12 @@ export function applyPageStack(dims, open) {
     (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
   });
 
-  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)に合わせる。
-  // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる
+  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)=谷に差し込む。
+  // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる。
+  // 紙の根元はそのすき間をふさぐ大きさがあり、下側は谷より下へ出ない(book/geometry.js の slabPoint)
   if (rig.turningPageGroup) {
     const valley = valleyPoint(dims, open, leftT, rightT);
-    rig.turningPageGroup.position.set(valley.x, valley.y + 0.009, 0);
-    // すき間には、紙の色の細い板を敷く(根元の高さに合わせ、両側の束の下へ少しもぐらせる)
-    if (rig.rootFillMesh) {
-      const gap = rootGap(dims, open, leftT, rightT);
-      const show = Boolean(turn) && gap > 1e-4;
-      rig.rootFillMesh.visible = show;
-      if (show) {
-        rig.rootFillMesh.scale.set(gap + ROOT_FILL_OVERLAP * 2, ROOT_FILL_HEIGHT, dims.pageH - 0.004);
-        rig.rootFillMesh.position.set(valley.x, valley.y + ROOT_FILL_TOP - ROOT_FILL_HEIGHT * 0.5, 0);
-      }
-    }
+    rig.turningPageGroup.position.set(valley.x, valley.y, 0);
   }
 
   updateShapeKeyReadout(open, leftT, rightT, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);

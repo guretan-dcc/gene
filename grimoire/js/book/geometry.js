@@ -3,6 +3,9 @@ import { TURN_STAGE_COUNT } from '../config.js';
 import { sampleTurnPageCurve, evalCurveAt } from './curves.js';
 import { applyStackShape, buildStackKeys } from './stack.js';
 
+// 束の紙面は、束の一番上の紙からこれだけ浮かせる(束の本体の上面と重ならないように)
+export const PAGE_SURFACE_LIFT = 0.004;
+
 /**
  * Computes exact smooth vertex normals for a morph target position array.
  */
@@ -65,14 +68,20 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
   const geo = new THREE.PlaneGeometry(dims.pageW, dims.pageH, segX, 1);
   geo.rotateX(-Math.PI / 2);
   const uOf = bx => (isLeft ? (dims.pageW * 0.5 - bx) / dims.pageW : (bx + dims.pageW * 0.5) / dims.pageW);
-  setupStackGeometry(geo, dims, isLeft, uOf, () => 1, 0.004);
+  setupStackGeometry(geo, dims, isLeft, uOf, () => 1, PAGE_SURFACE_LIFT);
   return geo;
 }
 
 // めくる紙の厚み(表の面と裏の面の間)。厚みが 0 でも、2 つの面が重ならないよう最低限だけ離す
 const TURN_FACE_GAP = 0.0028;
-// 表の面を基準の曲線から浮かせる量(束の紙面と重ならないように)
-const TURN_FRONT_LIFT = 0.0014;
+// めくる紙が束に載っているとき(p=0 の表の面、p=1 の裏の面)に、束の紙面よりさらに浮かせる量(重なって点滅しないように)
+const TURN_SURFACE_CLEARANCE = 0.002;
+// 基準の曲線からの浮き。束の紙面(PAGE_SURFACE_LIFT)のすぐ上に紙の面が来る高さ
+const TURN_REST_LIFT = PAGE_SURFACE_LIFT + TURN_SURFACE_CLEARANCE;
+// 紙の下側が、谷(めくる紙の座標で y = 0)よりこれだけ下までしか出ないようにする。
+// 束の下側(空洞の天井)は、谷から外へ向かって下がる屋根のような形なので、
+// 紙を谷の高さより上に収めれば、紙は束の中か谷の上にあり、束の下の空洞へはみ出さない
+const TURN_ROOT_FLOOR = -0.0008;
 // 側面の縞は、紙1枚の厚みの間に縞1本分(テクスチャは縞が 16 本)
 const TURN_EDGE_V = 1 / 16;
 // 束の上に載っているとき、紙の天地の端の面が束の側面と同じ平面にならないよう、紙の高さを両側から少しだけ詰める
@@ -90,21 +99,23 @@ export function turnSlabThickness(dims) {
 /**
  * めくる紙の、表(front)または裏(back)の面の上の1点(めくる紙の座標系)。
  * 基準の曲線 ref は、紙が右の束に載っているとき(p=0)は表の面、左の束に載っているとき(p=1)は裏の面が、束の一番上の紙に重なる。
- * 表と裏の面は、曲線の法線 n(p=0 では上向き、p=1 では下向き)の方向に、次の位置にある。
- *   表の面: ε から thick へ(ε は束の紙面と重ならないための浮き)
- *   裏の面: ε - thick から 0 へ
+ * 表と裏の面は、曲線の法線 n(p=0 では上向き、p=1 では下向き)の方向に、次の位置にある(L = TURN_REST_LIFT)。
+ *   表の面: L から thick - L へ
+ *   裏の面: L - thick から -L へ
  * どちらも p に比例して動くので、間隔は常に thick のまま、
- * p=0 では表の面が右の束の一番上(ε だけ上)、紙の本体は束の中。
- * p=1 では上を向く裏の面が、厚みの増えた左の束の一番上にぴったり重なり、紙の本体は束の中、になる。
+ * p=0 では表の面が右の束の紙面のすぐ上(L)に来て、紙の本体は束の中。
+ * p=1 では上を向く裏の面が、厚みの増えた左の束の紙面のすぐ上(法線の向きで -L)に来て、紙の本体は束の中、になる。
+ * どちらの端でも、めくる紙は束の紙面と同じ高さに載るので、めくり始め・終わりで紙が浮いたり沈んだりしない。
+ *
+ * 根元(綴じ目)は、めくる紙の座標の原点(谷)に差し込む。紙の下側は谷より下へ出さない(TURN_ROOT_FLOOR)。
  */
 function slabPoint(curvePts, u, z, side, p, thick) {
   const pt = evalCurveAt(curvePts, u);
   const nx = -Math.sin(pt.theta);
   const ny = Math.cos(pt.theta);
-  const offset = side === 'front'
-    ? TURN_FRONT_LIFT + (thick - TURN_FRONT_LIFT) * p
-    : (TURN_FRONT_LIFT - thick) * (1 - p);
-  return [pt.x + nx * offset, pt.y + ny * offset, z];
+  const front = TURN_REST_LIFT + (thick - 2 * TURN_REST_LIFT) * p;
+  const offset = side === 'front' ? front : front - thick;
+  return [pt.x + nx * offset, Math.max(TURN_ROOT_FLOOR, pt.y + ny * offset), z];
 }
 
 // 位置の配列(各段階 p ごと)から、シェイプキー付きのジオメトリにする

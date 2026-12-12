@@ -17,7 +17,6 @@ export const rig = {
   turningFrontMesh: undefined,
   turningBackMesh: undefined,
   turningEdgeMesh: undefined,
-  rootFillMesh: undefined,
   turningFrontMat: undefined,
   turningBackMat: undefined,
   turningEdgeMat: undefined,
