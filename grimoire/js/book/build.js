@@ -1,6 +1,7 @@
 // 本全体の組み立て
 import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
+import { TURN_SEGMENTS } from '../config.js';
 import { STACK_SEGMENTS } from './stack.js';
 import {
   buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs,
@@ -263,8 +264,8 @@ export function buildBook() {
   rig.turningPageGroup.visible = false;
   rig.spineRig.add(rig.turningPageGroup);
 
-  const turningFrontGeo = buildTurningPageGeometryWithMorphs(dims, false, 14);
-  const turningBackGeo = buildTurningPageGeometryWithMorphs(dims, true, 14);
+  const turningFrontGeo = buildTurningPageGeometryWithMorphs(dims, false, TURN_SEGMENTS);
+  const turningBackGeo = buildTurningPageGeometryWithMorphs(dims, true, TURN_SEGMENTS);
 
   rig.turningFrontMat = new THREE.MeshToonMaterial({
     color: new THREE.Color('#e8e3da'),
@@ -299,7 +300,7 @@ export function buildBook() {
     morphTargets: true,
     morphNormals: true
   });
-  rig.turningEdgeMesh = new THREE.Mesh(buildTurningEdgeGeometryWithMorphs(dims, 14), rig.turningEdgeMat);
+  rig.turningEdgeMesh = new THREE.Mesh(buildTurningEdgeGeometryWithMorphs(dims, TURN_SEGMENTS), rig.turningEdgeMat);
   rig.turningEdgeMesh.name = 'TurningPageEdge';
   rig.turningPageGroup.add(rig.turningEdgeMesh);
 

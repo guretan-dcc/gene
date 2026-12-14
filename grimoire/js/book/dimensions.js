@@ -66,8 +66,10 @@ export function getBookDims() {
   // 底面の綴じ目側にできる弧(空洞)の長さと立ち上がりの角度。どちらも 0 なら弧は付かない
   const hollowLength = Math.max(0, Math.min(0.9, Number.isFinite(state.hollowLength) ? state.hollowLength : 0.65));
   const hollowAngle = Math.max(0, Math.min(1.5, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.65));
+  // めくる紙の根元のしなり(0 は板のまま回る 〜 1 は根元が束の面に沿って寝てから立ち上がる。形は book/curves.js)
+  const turnBend = Math.max(0, Math.min(1, Number.isFinite(state.turnBend) ? state.turnBend : 0.6));
   const pageCount = pageThick > 0 ? flips + 2 * baseLeaves : 0;
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold, hollowLength, hollowAngle, pageThick, baseLeaves, pageCount };
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold, hollowLength, hollowAngle, turnBend, pageThick, baseLeaves, pageCount };
 }
 
 /**

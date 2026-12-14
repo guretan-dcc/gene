@@ -117,6 +117,11 @@ export function bindUI() {
     document.getElementById('val-hollow-angle').textContent = `${Math.round(state.hollowAngle * 100)}%`;
     buildBook();
   });
+  document.getElementById('ctrl-turn-bend').addEventListener('input', e => {
+    state.turnBend = parseFloat(e.target.value) / 100;
+    document.getElementById('val-turn-bend').textContent = `${Math.round(state.turnBend * 100)}%`;
+    buildBook();
+  });
   document.getElementById('ctrl-corners').addEventListener('change', e => {
     state.corners = e.target.value;
     buildBook();

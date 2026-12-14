@@ -2,6 +2,14 @@
 import { getStackSlope } from './dimensions.js';
 import { archAmp } from './stack.js';
 
+// 根元のしなり(dims.turnBend = 1 のとき)。めくっている間、紙の根元の近くだけ、向きの回り方が遅れて、
+// 谷から束の面に沿って寝たまま、なだらかに立ち上がる(板が谷で蝶番のように回って見えない)。
+//   ROOT_BEND_ANGLE   根元の向きの遅れの最大(ラジアン。めくりの真ん中で最大)
+//   ROOT_BEND_LENGTH  しなりが続く長さ(紙の長さに対する割合。ここから先は、しなりの影響を受けない)
+// めくり始め(p=0)とめくり終わり(p=1)では 0 なので、そのときは束の一番上の紙とぴったり重なる
+const ROOT_BEND_ANGLE = 0.55;
+const ROOT_BEND_LENGTH = 0.30;
+
 /**
  * Integrates a constant-arc-length turning page curve at progress p in [0, 1].
  * At p=0 it matches the right open page arch exactly; at p=1 it mirrors onto the left arch.
@@ -15,11 +23,15 @@ export function sampleTurnPageCurve(segX, p, dims) {
   let x = 0;
   let y = 0;
 
+  // 根元のしなり(寝かせる量)。sin(pπ) の 1.5 乗で、めくり始め・終わりはゆっくり立ち上げる(根元が束の紙面よりもぐらない)
+  const bendAmp = (dims.turnBend || 0) * ROOT_BEND_ANGLE * Math.pow(Math.sin(p * Math.PI), 1.5);
+
   const evalTheta = s => {
     const t0 = slopeMid + amp * (1 - 2 * s);
     const t1 = (Math.PI - slopeMid) - amp * (1 - 2 * s);
     const curlWave = Math.sin(p * Math.PI) * 0.30 * (2 * s - 1);
-    return t0 * (1 - p) + t1 * p + curlWave;
+    const rest = 1 - Math.min(1, s / ROOT_BEND_LENGTH);
+    return t0 * (1 - p) + t1 * p + curlWave - bendAmp * rest * rest;
   };
 
   pts[0] = { x, y, theta: evalTheta(0) };

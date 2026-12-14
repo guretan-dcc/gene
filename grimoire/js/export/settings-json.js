@@ -22,6 +22,7 @@ export function copyJSON() {
     openTilt: state.openTilt,
     hollowLength: state.hollowLength,
     hollowAngle: state.hollowAngle,
+    turnBend: state.turnBend,
     tabs: state.tabs,
     flatShading: state.flatShading,
     spreads: state.spreads
@@ -53,7 +54,7 @@ export function applyJSON() {
     const keys = [
       'bookTitle', 'coverColor', 'metalColor', 'paperColor',
       'bgColor', 'proportion', 'corners', 'coverPattern', 'emblem', 'thickness', 'pageThick', 'edgeSlant', 'pageFan', 'openTilt',
-      'hollowLength', 'hollowAngle', 'tabs', 'flatShading'
+      'hollowLength', 'hollowAngle', 'turnBend', 'tabs', 'flatShading'
     ];
     keys.forEach(k => {
       if (parsed[k] !== undefined) state[k] = parsed[k];

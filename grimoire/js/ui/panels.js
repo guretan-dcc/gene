@@ -148,6 +148,8 @@ export function syncControlsFromState() {
   document.getElementById('val-hollow-len').textContent = `${Math.round(state.hollowLength * 100)}%`;
   document.getElementById('ctrl-hollow-angle').value = Math.round(state.hollowAngle * 100);
   document.getElementById('val-hollow-angle').textContent = `${Math.round(state.hollowAngle * 100)}%`;
+  document.getElementById('ctrl-turn-bend').value = Math.round(state.turnBend * 100);
+  document.getElementById('val-turn-bend').textContent = `${Math.round(state.turnBend * 100)}%`;
   document.getElementById('ctrl-corners').value = state.corners;
   document.getElementById('ctrl-cover-pattern').value = state.coverPattern;
   document.getElementById('ctrl-emblem').value = state.emblem;
