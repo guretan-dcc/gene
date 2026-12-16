@@ -29,7 +29,8 @@ export function exportOBJ() {
     const geo = child.geometry;
     if (!geo || !geo.attributes || !geo.attributes.position) return;
 
-    output += `o ${child.name || 'mesh_' + meshIndex++}\n`;
+    const groupNames = geo.userData && geo.userData.groupNames;
+    output += `o ${(groupNames && groupNames[geo.groups[0].materialIndex]) || child.name || 'mesh_' + meshIndex++}\n`;
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
     const morphPos = geo.morphAttributes && geo.morphAttributes.position;
@@ -61,26 +62,24 @@ export function exportOBJ() {
     }
 
     const index = geo.index;
-    if (index) {
-      for (let i = 0; i < index.count; i += 3) {
-        const a = index.getX(i);
-        const b = index.getX(i + 1);
-        const c = index.getX(i + 2);
+    // 左右の紙面を1つにした画面用のメッシュは、これまでどおり左右の紙面を別々のオブジェクト名(LeftPageUI / RightPageUI)で書く
+    // (頂点は左右で別々なので、材質ごとの group が、そのまま左右の紙面になる)
+    const parts = groupNames
+      ? geo.groups.map(group => ({ start: group.start, count: group.count, name: groupNames[group.materialIndex] }))
+      : [{ start: 0, count: index ? index.count : pos.count, name: null }];
+    parts.forEach((part, partIndex) => {
+      if (partIndex > 0 && part.name) output += `o ${part.name}\n`;
+      for (let i = part.start; i < part.start + part.count; i += 3) {
+        const a = index ? index.getX(i) : i;
+        const b = index ? index.getX(i + 1) : i + 1;
+        const c = index ? index.getX(i + 2) : i + 2;
         if (hasUV) {
           output += `f ${a + vertexOffset}/${a + uvOffset} ${b + vertexOffset}/${b + uvOffset} ${c + vertexOffset}/${c + uvOffset}\n`;
         } else {
           output += `f ${a + vertexOffset} ${b + vertexOffset} ${c + vertexOffset}\n`;
         }
       }
-    } else {
-      for (let i = 0; i < pos.count; i += 3) {
-        if (hasUV) {
-          output += `f ${i + vertexOffset}/${i + uvOffset} ${i + 1 + vertexOffset}/${i + 1 + uvOffset} ${i + 2 + vertexOffset}/${i + 2 + uvOffset}\n`;
-        } else {
-          output += `f ${i + vertexOffset} ${i + 1 + vertexOffset} ${i + 2 + vertexOffset}\n`;
-        }
-      }
-    }
+    });
 
     vertexOffset += pos.count;
     if (hasUV) uvOffset += uv.count;
@@ -146,6 +145,13 @@ export function exportGLB() {
     .map(tab => ({ tab, parent: tab.parent }));
   hiddenTabs.forEach(({ tab, parent }) => parent.remove(tab));
 
+  // 画面用に綴じ目を一体にしたメッシュ(左右を1つにした紙面と下敷き)は含めない。
+  // 紙面は、画面に出していない左右別々の紙面(LeftPageUI / RightPageUI。シェイプキー付き)をそのまま書き出す
+  const viewerOnly = [rig.pageSurfaceMesh, rig.seamFillMesh]
+    .filter(mesh => mesh && mesh.parent)
+    .map(mesh => ({ mesh, parent: mesh.parent }));
+  viewerOnly.forEach(({ mesh, parent }) => parent.remove(mesh));
+
   const restoreStacks = useStackKeysForExport();
   const exporter = new THREE.GLTFExporter();
   exporter.parse(
@@ -154,6 +160,7 @@ export function exportGLB() {
       restoreStacks();
       rig.turningPageGroup.visible = prevTurnVisible;
       hiddenTabs.forEach(({ tab, parent }) => parent.add(tab));
+      viewerOnly.forEach(({ mesh, parent }) => parent.add(mesh));
       if (result instanceof ArrayBuffer) {
         const blob = new Blob([result], { type: 'model/gltf-binary' });
         const url = URL.createObjectURL(blob);

@@ -12,6 +12,9 @@ export const rig = {
   rightBlockMesh: undefined,
   leftPageMesh: undefined,
   rightPageMesh: undefined,
+  // 画面用に綴じ目を一体にしたメッシュ(左右の紙面を1つにしたもの / 空洞をふさぐ下敷き)。書き出しには入れない(book/seam.js)
+  pageSurfaceMesh: undefined,
+  seamFillMesh: undefined,
   tabMeshes: [],
   turningPageGroup: undefined,
   turningFrontMesh: undefined,

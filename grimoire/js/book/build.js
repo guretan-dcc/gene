@@ -3,6 +3,7 @@ import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
 import { TURN_SEGMENTS } from '../config.js';
 import { STACK_SEGMENTS } from './stack.js';
+import { buildPageSurfaceGeometry, buildSeamFillGeometry } from './seam.js';
 import {
   buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs,
   buildTurningPageGeometryWithMorphs, buildTurningEdgeGeometryWithMorphs
@@ -236,6 +237,23 @@ export function buildBook() {
   rig.rightPageMesh = new THREE.Mesh(rightPageGeo, rightPageMat);
   rig.rightPageMesh.name = 'RightPageUI';
   rig.rightCoverPivot.add(rig.rightPageMesh);
+
+  // 画面には、左右の紙面を1つにまとめたメッシュを出す(綴じ目の頂点を左右で共有して、合わせ目に隙間ができないようにする)。
+  // 材質は左右の紙面と同じものを使うので、ページの絵の差し替えはそのまま効く。
+  // 元の LeftPageUI / RightPageUI は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない
+  rig.pageSurfaceMesh = new THREE.Mesh(buildPageSurfaceGeometry(leftPageGeo, rightPageGeo), [leftPageMat, rightPageMat]);
+  rig.pageSurfaceMesh.name = 'PageSurfaces';
+  rig.spineRig.add(rig.pageSurfaceMesh);
+  rig.leftPageMesh.visible = false;
+  rig.rightPageMesh.visible = false;
+
+  // 左右の束の根元がつくる空洞をふさぐ下敷き。合わせ目の下や天地の端から、表紙の赤が見えないようにする
+  rig.seamFillMesh = new THREE.Mesh(
+    buildSeamFillGeometry(dims),
+    new THREE.MeshToonMaterial({ color: new THREE.Color('#e3ded4'), gradientMap: rig.toonGradientTex })
+  );
+  rig.seamFillMesh.name = 'PageSeamFill';
+  rig.spineRig.add(rig.seamFillMesh);
 
   // -----------------------------------------------------------------------
   // D. INDEX TABS (見出しタブ。位置は pose.js で束の端に合わせる)
