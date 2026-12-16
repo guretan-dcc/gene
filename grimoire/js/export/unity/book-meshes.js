@@ -1,7 +1,7 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { stackPoint, stackProfile } from '../../book/stack.js';
+import { seamRoots, stackPoint, stackProfile } from '../../book/stack.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
@@ -17,6 +17,30 @@ const solidBox = (mesh, atlas, min, max, color) => mesh.box(min, max, {
   left: flat(atlas, `${color}:end`), right: flat(atlas, `${color}:end`),
   front: flat(atlas, `${color}:side`), back: flat(atlas, `${color}:side`)
 });
+
+// 空洞は、背表紙の上面・左の束の根元の面・右の束の根元の面でできた、断面が三角の穴(天地の端は開いている)。
+// 断面 A(軸) → B(左の根元) → C(右の根元) → D(軸) を天地の長さ(pageH)に押し出した形で、
+// 上の面は束の根元の面とぴったり重なり、天地の端は板でふさぐ。下の面は背表紙の上面と重なるので作らない。
+// 開いた本は左右の束が同じ厚み(halfT)なので、根元はちょうど中央で出会う(book/seam.js の画面用の下敷きと同じ形)
+function fillSeam(mesh, atlas, dims) {
+  const { coverThick: ct, pageH, halfT, gutter: g } = dims;
+  const { left, right, y } = seamRoots(dims, 1, halfT, halfT);
+  const xr = Math.max(left, right);
+  const z = pageH / 2;
+  const A = [-g, ct];
+  const B = [left, ct + y];
+  const C = [xr, ct + y];
+  const D = [g, ct];
+  const at = (p, depth) => [p[0], p[1], depth];
+  const roof = atlas.uv('paper:top');
+  const cap = atlas.uv('paper:side');
+  const unit = (x, y2) => [x / (Math.hypot(x, y2) || 1), y2 / (Math.hypot(x, y2) || 1), 0];
+  mesh.quad([at(A, -z), at(B, -z), at(B, z), at(A, z)], unit(-y, left + g), roof);
+  mesh.quad([at(C, -z), at(D, -z), at(D, z), at(C, z)], unit(y, g - xr), roof);
+  if (xr - left > 1e-6) mesh.quad([at(B, -z), at(C, -z), at(C, z), at(B, z)], [0, 1, 0], roof);
+  mesh.quad([at(A, z), at(D, z), at(C, z), at(B, z)], [0, 0, 1], cap);
+  mesh.quad([at(A, -z), at(B, -z), at(C, -z), at(D, -z)], [0, 0, -1], cap);
+}
 
 // y: 表紙の下面を 0 にするための持ち上げ量
 function openBody(atlas, dims) {
@@ -73,8 +97,10 @@ function openBody(atlas, dims) {
       [edge(0, 0), edge(1, 0), edge(1, ty - ct), edge(0, ty - ct)]
     );
   }
-  // 背表紙: 左右の表紙の間をつなぐ(回さない)
+  // 左右の束の根元がつくる空洞を、紙の色でふさぐ(合わせ目の下や天地の端から、表紙の赤が見えないように)
   mesh.turnAbout(0, 0, 0);
+  fillSeam(mesh, atlas, dims);
+  // 背表紙: 左右の表紙の間をつなぐ(回さない)
   mesh.box([-g, 0, -h / 2], [g, ct, h / 2], {
     top: flat(atlas, 'cover:top'),
     bottom: p => atlas.uv('spine', (p[0] + g) / (2 * g), (h / 2 - p[2]) / h),
@@ -88,6 +114,24 @@ function openSpread(atlas, dims, index) {
   const mesh = new UvMesh();
   const { coverThick: ct, pageH, halfT, gutter: g } = dims;
   const profile = stackProfile(dims, 1, halfT);
+
+  // 綴じ目: 左右の紙面は根元が少し重なる(紙面を持ち上げているため)。そこを、左右で同じ位置の頂点にしてつなぐ。
+  // 回した後の根元の位置を求めておき、四角形を作ったあとで、その頂点を真ん中の同じ位置に置き直す
+  const turned = dir => {
+    const p = stackPoint(profile, dir, 0, 1);
+    const angle = dir * dims.restFold;
+    const dy = p.y + PAGE_LIFT;
+    return {
+      x: dir * g + p.x * Math.cos(angle) - dy * Math.sin(angle),
+      y: ct + p.x * Math.sin(angle) + dy * Math.cos(angle)
+    };
+  };
+  const rootL = turned(-1);
+  const rootR = turned(1);
+  const meet = rootL.x >= rootR.x - 1e-9
+    ? { x: (rootL.x + rootR.x) / 2, y: (rootL.y + rootR.y) / 2 }
+    : null;
+  const rootVertices = [];
 
   for (const dir of [-1, 1]) {
     mesh.turnAbout(dir * g, ct, dir * dims.restFold);
@@ -103,6 +147,7 @@ function openSpread(atlas, dims, index) {
       // 絵の左右: 左ページは外側が左端、右ページはとじ目が左端
       const ua = dir < 0 ? 1 - i / SEGMENTS : i / SEGMENTS;
       const ub = dir < 0 ? 1 - (i + 1) / SEGMENTS : (i + 1) / SEGMENTS;
+      if (i === 0) rootVertices.push(mesh.vertexCount, mesh.vertexCount + 3);
       mesh.quad(
         [[a.x, a.y, -pageH / 2], [b.x, b.y, -pageH / 2], [b.x, b.y, pageH / 2], [a.x, a.y, pageH / 2]],
         [-dir * (b.y - a.y), b.ox - a.ox, 0],
@@ -111,6 +156,12 @@ function openSpread(atlas, dims, index) {
     }
   }
   mesh.turnAbout(0, 0, 0);
+  if (meet) {
+    rootVertices.forEach(v => {
+      mesh.positions[v * 3] = meet.x;
+      mesh.positions[v * 3 + 1] = meet.y;
+    });
+  }
 
   if (state.tabs) {
     const tabSpreads = getTabSpreads(state.spreads);
