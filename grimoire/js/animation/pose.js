@@ -3,7 +3,7 @@ import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
 import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
-import { updatePageSurfaceGeometry, updateSeamFillGeometry } from '../book/seam.js';
+import { updatePageSurfaceGeometry } from '../book/seam.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement } from '../book/edge.js';
 import { rig } from '../rig.js';
@@ -43,9 +43,8 @@ export function applyPageStack(dims, open) {
   applyStackShape(rig.leftPageMesh.geometry, dims, -1, open, leftT);
   applyStackShape(rig.rightBlockMesh.geometry, dims, 1, open, rightT);
   applyStackShape(rig.rightPageMesh.geometry, dims, 1, open, rightT);
-  // 画面に出す、綴じ目が一体の紙面と下敷き(book/seam.js)
+  // 画面に出す、綴じ目が一体の紙面(book/seam.js)
   if (rig.pageSurfaceMesh) updatePageSurfaceGeometry(rig.pageSurfaceMesh.geometry, dims, open, leftT, rightT);
-  if (rig.seamFillMesh) updateSeamFillGeometry(rig.seamFillMesh.geometry, dims, open, leftT, rightT);
 
   // 束の側面の縞は紙1枚ぶん(縞の間隔 = 紙の厚み)。縞はテクスチャに 16 本あり、下(表紙側)から数える。
   // 束の厚みは紙の枚数ぶんなので、縞はちょうど枚数だけ並ぶ。めくると、左の束に縞が1本増え、右の束から1本減る

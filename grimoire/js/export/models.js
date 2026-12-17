@@ -145,9 +145,9 @@ export function exportGLB() {
     .map(tab => ({ tab, parent: tab.parent }));
   hiddenTabs.forEach(({ tab, parent }) => parent.remove(tab));
 
-  // 画面用に綴じ目を一体にしたメッシュ(左右を1つにした紙面と下敷き)は含めない。
+  // 画面用に綴じ目を一体にしたメッシュ(左右を1つにした紙面)は含めない。
   // 紙面は、画面に出していない左右別々の紙面(LeftPageUI / RightPageUI。シェイプキー付き)をそのまま書き出す
-  const viewerOnly = [rig.pageSurfaceMesh, rig.seamFillMesh]
+  const viewerOnly = [rig.pageSurfaceMesh]
     .filter(mesh => mesh && mesh.parent)
     .map(mesh => ({ mesh, parent: mesh.parent }));
   viewerOnly.forEach(({ mesh, parent }) => parent.remove(mesh));

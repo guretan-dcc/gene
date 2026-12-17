@@ -3,7 +3,7 @@ import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
 import { TURN_SEGMENTS } from '../config.js';
 import { STACK_SEGMENTS } from './stack.js';
-import { buildPageSurfaceGeometry, buildSeamFillGeometry } from './seam.js';
+import { buildPageSurfaceGeometry } from './seam.js';
 import {
   buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs,
   buildTurningPageGeometryWithMorphs, buildTurningEdgeGeometryWithMorphs
@@ -246,14 +246,6 @@ export function buildBook() {
   rig.spineRig.add(rig.pageSurfaceMesh);
   rig.leftPageMesh.visible = false;
   rig.rightPageMesh.visible = false;
-
-  // 左右の束の根元がつくる空洞をふさぐ下敷き。合わせ目の下や天地の端から、表紙の赤が見えないようにする
-  rig.seamFillMesh = new THREE.Mesh(
-    buildSeamFillGeometry(dims),
-    new THREE.MeshToonMaterial({ color: new THREE.Color('#e3ded4'), gradientMap: rig.toonGradientTex })
-  );
-  rig.seamFillMesh.name = 'PageSeamFill';
-  rig.spineRig.add(rig.seamFillMesh);
 
   // -----------------------------------------------------------------------
   // D. INDEX TABS (見出しタブ。位置は pose.js で束の端に合わせる)
