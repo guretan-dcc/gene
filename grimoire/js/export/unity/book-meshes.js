@@ -18,12 +18,41 @@ const solidBox = (mesh, atlas, min, max, color) => mesh.box(min, max, {
   front: flat(atlas, `${color}:side`), back: flat(atlas, `${color}:side`)
 });
 
+// 綴じ目: 左右の紙面は根元が少し重なる(紙面を持ち上げているため)。回した後の左右の根元の位置と、
+// 重なる(または触れる)ときの、真ん中の同じ位置(meet。そうでなければ null)を求める。
+// 開いた本の束の端の面・綴じ目の下の空洞をふさぐ面・見開きの紙面は、この同じ位置の頂点につなぐ
+function seamMeet(dims, profile) {
+  const { coverThick: ct, gutter: g } = dims;
+  const turned = dir => {
+    const p = stackPoint(profile, dir, 0, 1);
+    const angle = dir * dims.restFold;
+    const dy = p.y + PAGE_LIFT;
+    return {
+      x: dir * g + p.x * Math.cos(angle) - dy * Math.sin(angle),
+      y: ct + p.x * Math.sin(angle) + dy * Math.cos(angle)
+    };
+  };
+  const rootL = turned(-1);
+  const rootR = turned(1);
+  const meet = rootL.x >= rootR.x - 1e-6
+    ? { x: (rootL.x + rootR.x) / 2, y: (rootL.y + rootR.y) / 2 }
+    : null;
+  return { rootL, rootR, meet };
+}
+
 // y: 表紙の下面を 0 にするための持ち上げ量
 function openBody(atlas, dims) {
   const mesh = new UvMesh();
   const { w, h, coverThick: ct, pageH, halfT, gutter: g } = dims;
   // 束は真ん中あたりの厚み(左右が同じ)。座標は本の中心が原点で、y は表紙の下面が 0
   const profile = stackProfile(dims, 1, halfT);
+  const { meet } = seamMeet(dims, profile);
+  // 端の面の、根元の上の頂点(綴じ目で左右を同じ位置にそろえる)
+  const rootTops = [];
+  // 側面の縞の高さ。縞の間隔は紙1枚の厚み(薄くて縞が絵に収まらないときは、一番厚い束に縞が 16 本入る間隔)。
+  // 絵の縞は 16 本なので、v = 高さ / (縞の間隔 × 16)
+  const stripeH = Math.max(dims.pageThick, dims.maxT / 16);
+  const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / (stripeH * 16)));
 
   for (const dir of [-1, 1]) {
     // 開き切っても表紙は少し持ち上がっている。表紙と束は、表紙の内側の縁(上面の高さ)を軸に回す
@@ -45,10 +74,6 @@ function openBody(atlas, dims) {
       const p = stackPoint(profile, dir, u, v);
       return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
     };
-    // 側面の縞の高さ。縞の間隔は紙1枚の厚み(薄くて縞が絵に収まらないときは、一番厚い束に縞が 16 本入る間隔)。
-    // 絵の縞は 16 本なので、v = 高さ / (縞の間隔 × 16)
-    const stripeH = Math.max(dims.pageThick, dims.maxT / 16);
-    const edge = (u, y) => atlas.uv('edge', u, Math.min(1, y / (stripeH * 16)));
     for (const z of [-pageH / 2, pageH / 2]) {
       for (let i = 0; i < BODY_SEGMENTS; i++) {
         const u0 = i / BODY_SEGMENTS;
@@ -57,6 +82,7 @@ function openBody(atlas, dims) {
         const [b1x, b1y] = at(u1, 0);
         const [t0x, t0y] = at(u0, 1);
         const [t1x, t1y] = at(u1, 1);
+        if (i === 0) rootTops.push(mesh.vertexCount + 3);
         mesh.quad(
           [[b0x, b0y, z], [b1x, b1y, z], [t1x, t1y, z], [t0x, t0y, z]],
           [0, 0, Math.sign(z)],
@@ -73,8 +99,27 @@ function openBody(atlas, dims) {
       [edge(0, 0), edge(1, 0), edge(1, ty - ct), edge(0, ty - ct)]
     );
   }
-  // 背表紙: 左右の表紙の間をつなぐ(回さない)
   mesh.turnAbout(0, 0, 0);
+  if (meet) {
+    // 左右の端の面の、根元の上の頂点を、真ん中の同じ位置にそろえる
+    rootTops.forEach(v => {
+      mesh.positions[v * 3] = meet.x;
+      mesh.positions[v * 3 + 1] = meet.y;
+    });
+    // 綴じ目の下の空洞の口: 天地の端で、左右の束の端の面(縞)を、背表紙の上の中心線までの三角形でつなぐ。
+    // 三角形の頂点は、左右の端の面の根元の列(背表紙の上の端 → 根元の上の頂点)と、中心線の上の点で、左右で同じ位置を使う。
+    // 縞の座標は端の面の根元の列と同じ(高さ ÷ 縞の間隔 × 16)で、縞は端の面からそのまま続く
+    const foot = [meet.x, ct];
+    const apex = [meet.x, meet.y];
+    const apexHeight = stackPoint(profile, 1, 0, 1).y + PAGE_LIFT;
+    for (const z of [-pageH / 2, pageH / 2]) {
+      const normal = [0, 0, Math.sign(z)];
+      const uvs = [edge(0, 0), edge(0, 0), edge(0, apexHeight)];
+      mesh.tri([[-g, ct, z], [...foot, z], [...apex, z]], normal, uvs);
+      mesh.tri([[...foot, z], [g, ct, z], [...apex, z]], normal, uvs);
+    }
+  }
+  // 背表紙: 左右の表紙の間をつなぐ(回さない)
   mesh.box([-g, 0, -h / 2], [g, ct, h / 2], {
     top: flat(atlas, 'cover:top'),
     bottom: p => atlas.uv('spine', (p[0] + g) / (2 * g), (h / 2 - p[2]) / h),
@@ -90,21 +135,8 @@ function openSpread(atlas, dims, index) {
   const profile = stackProfile(dims, 1, halfT);
 
   // 綴じ目: 左右の紙面は根元が少し重なる(紙面を持ち上げているため)。そこを、左右で同じ位置の頂点にしてつなぐ。
-  // 回した後の根元の位置を求めておき、四角形を作ったあとで、その頂点を真ん中の同じ位置に置き直す
-  const turned = dir => {
-    const p = stackPoint(profile, dir, 0, 1);
-    const angle = dir * dims.restFold;
-    const dy = p.y + PAGE_LIFT;
-    return {
-      x: dir * g + p.x * Math.cos(angle) - dy * Math.sin(angle),
-      y: ct + p.x * Math.sin(angle) + dy * Math.cos(angle)
-    };
-  };
-  const rootL = turned(-1);
-  const rootR = turned(1);
-  const meet = rootL.x >= rootR.x - 1e-9
-    ? { x: (rootL.x + rootR.x) / 2, y: (rootL.y + rootR.y) / 2 }
-    : null;
+  // 回した後の根元の位置(seamMeet)を求めておき、四角形を作ったあとで、その頂点を真ん中の同じ位置に置き直す
+  const { meet } = seamMeet(dims, profile);
   const rootVertices = [];
 
   for (const dir of [-1, 1]) {

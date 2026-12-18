@@ -30,7 +30,8 @@ export function exportOBJ() {
     if (!geo || !geo.attributes || !geo.attributes.position) return;
 
     const groupNames = geo.userData && geo.userData.groupNames;
-    output += `o ${(groupNames && groupNames[geo.groups[0].materialIndex]) || child.name || 'mesh_' + meshIndex++}\n`;
+    let objectName = (groupNames && groupNames[geo.groups[0].materialIndex]) || child.name || 'mesh_' + meshIndex++;
+    output += `o ${objectName}\n`;
     const pos = geo.attributes.position;
     const uv = geo.attributes.uv;
     const morphPos = geo.morphAttributes && geo.morphAttributes.position;
@@ -62,13 +63,17 @@ export function exportOBJ() {
     }
 
     const index = geo.index;
-    // 左右の紙面を1つにした画面用のメッシュは、これまでどおり左右の紙面を別々のオブジェクト名(LeftPageUI / RightPageUI)で書く
-    // (頂点は左右で別々なので、材質ごとの group が、そのまま左右の紙面になる)
+    // 左右の紙面・左右の束を1つにした画面用のメッシュは、これまでどおり左右を別々のオブジェクト名
+    // (LeftPageUI / RightPageUI、LeftPageStack / RightPageStack)で書く。材質ごとの group が左右に分かれていて、
+    // 名前が変わるところでオブジェクトを分ける
     const parts = groupNames
       ? geo.groups.map(group => ({ start: group.start, count: group.count, name: groupNames[group.materialIndex] }))
       : [{ start: 0, count: index ? index.count : pos.count, name: null }];
-    parts.forEach((part, partIndex) => {
-      if (partIndex > 0 && part.name) output += `o ${part.name}\n`;
+    parts.forEach(part => {
+      if (part.name && part.name !== objectName) {
+        objectName = part.name;
+        output += `o ${objectName}\n`;
+      }
       for (let i = part.start; i < part.start + part.count; i += 3) {
         const a = index ? index.getX(i) : i;
         const b = index ? index.getX(i + 1) : i + 1;
@@ -145,9 +150,9 @@ export function exportGLB() {
     .map(tab => ({ tab, parent: tab.parent }));
   hiddenTabs.forEach(({ tab, parent }) => parent.remove(tab));
 
-  // 画面用に綴じ目を一体にしたメッシュ(左右を1つにした紙面)は含めない。
-  // 紙面は、画面に出していない左右別々の紙面(LeftPageUI / RightPageUI。シェイプキー付き)をそのまま書き出す
-  const viewerOnly = [rig.pageSurfaceMesh]
+  // 画面用に綴じ目を一体にしたメッシュ(左右を1つにした紙面と束)は含めない。
+  // 紙面と束は、画面に出していない左右別々のもの(LeftPageUI / RightPageUI、LeftPageStack / RightPageStack。シェイプキー付き)をそのまま書き出す
+  const viewerOnly = [rig.pageSurfaceMesh, rig.pageStackMesh]
     .filter(mesh => mesh && mesh.parent)
     .map(mesh => ({ mesh, parent: mesh.parent }));
   viewerOnly.forEach(({ mesh, parent }) => parent.remove(mesh));

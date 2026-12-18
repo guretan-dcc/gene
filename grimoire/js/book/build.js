@@ -3,7 +3,7 @@ import { state, flipAnim } from '../state.js';
 import { getBookDims } from './dimensions.js';
 import { TURN_SEGMENTS } from '../config.js';
 import { STACK_SEGMENTS } from './stack.js';
-import { buildPageSurfaceGeometry } from './seam.js';
+import { buildPageSurfaceGeometry, buildPageStackGeometry } from './seam.js';
 import {
   buildPageBlockGeometryWithMorphs, buildPageSurfaceGeometryWithMorphs,
   buildTurningPageGeometryWithMorphs, buildTurningEdgeGeometryWithMorphs
@@ -238,14 +238,25 @@ export function buildBook() {
   rig.rightPageMesh.name = 'RightPageUI';
   rig.rightCoverPivot.add(rig.rightPageMesh);
 
-  // 画面には、左右の紙面を1つにまとめたメッシュを出す(綴じ目の頂点を左右で共有して、合わせ目に隙間ができないようにする)。
-  // 材質は左右の紙面と同じものを使うので、ページの絵の差し替えはそのまま効く。
-  // 元の LeftPageUI / RightPageUI は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない
+  // 画面には、左右の紙面を1つにまとめたメッシュと、左右の束を1つにまとめたメッシュを出す
+  // (綴じ目の頂点を左右で共有して、合わせ目や、綴じ目の下の空洞の口に隙間ができないようにする。book/seam.js)。
+  // 材質は左右の束・紙面と同じものを使うので、ページの絵や色の差し替えはそのまま効く。
+  // 元の LeftPageUI / RightPageUI と LeftPageStack / RightPageStack は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない
   rig.pageSurfaceMesh = new THREE.Mesh(buildPageSurfaceGeometry(leftPageGeo, rightPageGeo), [leftPageMat, rightPageMat]);
   rig.pageSurfaceMesh.name = 'PageSurfaces';
   rig.spineRig.add(rig.pageSurfaceMesh);
   rig.leftPageMesh.visible = false;
   rig.rightPageMesh.visible = false;
+
+  // 束の材質: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面]
+  rig.pageStackMesh = new THREE.Mesh(
+    buildPageStackGeometry(leftBlockGeo, rightBlockGeo),
+    [leftBlockMats[0], leftBlockMats[2], rightBlockMats[0], rightBlockMats[2]]
+  );
+  rig.pageStackMesh.name = 'PageStacks';
+  rig.spineRig.add(rig.pageStackMesh);
+  rig.leftBlockMesh.visible = false;
+  rig.rightBlockMesh.visible = false;
 
   // -----------------------------------------------------------------------
   // D. INDEX TABS (見出しタブ。位置は pose.js で束の端に合わせる)
