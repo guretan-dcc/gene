@@ -5,9 +5,11 @@ import { state } from '../state.js';
 
 // 1枚めくるときの、左右の束の厚みの変わり方(p は 0 = 紙が右の束に載っている 〜 1 = 左の束に載っている)。
 //   0(紙が右の束から離れた瞬間)  右の束は、すぐに紙1枚ぶん薄くなる(少しずつ薄くはしない)。
-//   0 〜 TURN_LIFT_END           めくる紙の姿勢(傾き・長さ)だけは、右の束だった厚みから、なめらかに切り替える
-//   TURN_LIFT_END 〜 TURN_LAND_START   紙が空中にある間は、左右の束も綴じ目も動かない
-//   TURN_LAND_START 〜 1         紙が左の束へ降りる間に、左の束が紙1枚ぶん厚くなる
+//   1(紙が左の束に降りた瞬間)    左の束は、そのときに紙1枚ぶん厚くなる(降りる間は少しずつ厚くしない)。
+//                              逆向きにめくるときは、同じ瞬間に、左の束が薄くなり、右の束が厚くなる。
+//   その間(0 < p < 1)             左右の束の厚みは動かない(紙1枚ぶんが空中にある)
+//   めくる紙の姿勢(傾き・長さ)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
+//   束の厚みとは別に、なめらかに切り替える(leafLeftT / leafRightT)
 export const TURN_LIFT_END = 0.22;
 export const TURN_LAND_START = 0.78;
 
@@ -77,14 +79,14 @@ export function getBookDims() {
  * 左右の束の厚み。
  * めくっていないときは、見開き spreadVisual での厚み。左が「最初の厚み + 紙1枚 × 見開き番号」で、右は t からそれを引いた厚み。
  * 1枚めくっている最中(turn = { base, p }。base は めくる紙の下の小さいほうの見開き番号、p は 0 右 〜 1 左)は、
- * 紙の動きに合わせて、紙1枚ぶんの厚みを右の束から左の束へ移す(TURN_LIFT_END / TURN_LAND_START)。
+ * 紙が離れた瞬間に右の束が、降りた瞬間に左の束が、紙1枚ぶんだけ変わる(逆向きなら反対)。
  * 空中にある間は左右の和が t より紙1枚ぶん少なく、根元の間にあくすき間は、谷に差し込まれた紙の根元(book/geometry.js)がふさぐ。
  *
  * 戻り値:
  *   ratio       最初の見開きを 0、最後の見開きを 1 とした、左の束の厚みの割合(書き出しのシェイプキーに使う)
- *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(連続した値)
- *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙)
- *   leafRightT  めくる紙の姿勢(傾き・長さ)を決めるための右の束の厚み。紙が離れる間になめらかに変わる(束の形には rightT を使う)
+ *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(めくっている最中は、紙が降りた瞬間に1つ増える)
+ *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙。紙が離れた瞬間に1つ増える)
+ *   leafLeftT / leafRightT  めくる紙の姿勢(傾き・長さ)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
  *   sideCount   見出しタブを左右のどちらの束に付けるかの境目(その見開き番号以下は左)
  */
 export function getStackThicknesses(dims, turn = null) {
@@ -92,7 +94,8 @@ export function getStackThicknesses(dims, turn = null) {
   const h = dims.pageThick;
   let leftT;
   let rightT;
-  let leafRightT; // めくる紙の姿勢を決めるための右の束の厚み(紙が離れる間になめらかに変わる。束の形には使わない)
+  let leafLeftT; // めくる紙の姿勢を決めるための左右の束の厚み(紙が降りる・離れる間になめらかに変わる。束の形には使わない)
+  let leafRightT;
   let leftCount;
   let rightCount;
   let sideCount;
@@ -100,13 +103,16 @@ export function getStackThicknesses(dims, turn = null) {
     const base = Math.max(0, Math.min(maxIdx - 1, Math.round(turn.base)));
     const lift = smooth01(0, TURN_LIFT_END, turn.p);
     const land = smooth01(TURN_LAND_START, 1, turn.p);
-    // 紙が右の束から離れた瞬間に、右の束は紙1枚ぶん薄くなる(めくる紙が束から外れるので、少しずつではなく一度に)
+    // 紙が右の束から離れた瞬間に、右の束は紙1枚ぶん薄くなり、紙が左の束に降りた瞬間に、左の束は紙1枚ぶん厚くなる
+    // (めくる紙が束から外れる・束に加わるので、少しずつではなく一度に)
     const released = turn.p > 0 ? 1 : 0;
+    const landed = turn.p >= 1 - 1e-9 ? 1 : 0;
     const leftBase = dims.minT + h * base;
-    leftT = leftBase + h * land;
+    leftT = leftBase + h * landed;
     rightT = dims.t - leftBase - h * released;
+    leafLeftT = leftBase + h * land;
     leafRightT = dims.t - leftBase - h * lift;
-    leftCount = base + land;
+    leftCount = base + landed;
     rightCount = base + released;
     // タブは、紙が空中で立ち上がったところで右から左へ移る
     sideCount = base + (turn.p >= 0.5 ? 1 : 0);
@@ -114,6 +120,7 @@ export function getStackThicknesses(dims, turn = null) {
     const visual = Math.max(0, Math.min(maxIdx, state.spreadVisual));
     leftT = dims.minT + (dims.maxT - dims.minT) * (visual / maxIdx);
     rightT = dims.t - leftT;
+    leafLeftT = leftT;
     leafRightT = rightT;
     leftCount = state.spreadVisual;
     rightCount = state.spreadVisual;
@@ -121,7 +128,7 @@ export function getStackThicknesses(dims, turn = null) {
   }
   const span = dims.maxT - dims.minT;
   const ratio = span > 1e-9 ? Math.max(0, Math.min(1, (leftT - dims.minT) / span)) : Math.max(0, Math.min(1, state.spreadVisual / maxIdx));
-  return { ratio, leftT, rightT, leafRightT, seamY: dims.seamY, leftCount, rightCount, sideCount };
+  return { ratio, leftT, rightT, leafLeftT, leafRightT, seamY: dims.seamY, leftCount, rightCount, sideCount };
 }
 
 // 開き切ったとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)。
