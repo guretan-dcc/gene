@@ -174,12 +174,15 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
   const count = geo.attributes.position.count;
   const thick = turnSlabThickness(dims);
 
+  // 頂点ごとの、根元(0)〜小口(1)の位置。画面用のメッシュ(book/seam.js)が、根元の頂点を見つけるのに使う
+  const u = new Float32Array(count);
+  for (let i = 0; i < count; i++) u[i] = (baseSrc[i * 3] + dims.pageW * 0.5) / dims.pageW;
+
   const makeStagePositions = p => {
     const curvePts = sampleTurnPageCurve(segX, p, dims);
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const u = (baseSrc[i * 3] + dims.pageW * 0.5) / dims.pageW;
-      arr.set(slabPoint(curvePts, u, baseSrc[i * 3 + 2], isBack ? 'back' : 'front', p, thick), i * 3);
+      arr.set(slabPoint(curvePts, u[i], baseSrc[i * 3 + 2], isBack ? 'back' : 'front', p, thick), i * 3);
     }
     return arr;
   };
@@ -187,6 +190,7 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
   geo.setAttribute('position', new THREE.BufferAttribute(makeStagePositions(0), 3));
   geo.computeVertexNormals();
   applyTurnMorphs(geo, makeStagePositions);
+  geo.userData.turn = { u };
   return geo;
 }
 
@@ -221,12 +225,13 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
     }
   }
   // 小口(u = 1。外向きは紙の向き)と根元(u = 0。外向きは逆)
+  let bodyIndexCount = index.length;
   for (const u of [1, 0]) {
     const f0 = add(u, -half, 'front', 0);
     const f1 = add(u, half, 'front', 1);
     const b0 = add(u, -half, 'back', 0);
     const b1 = add(u, half, 'back', 1);
-    if (u === 1) { tri(f0, b1, b0); tri(f0, f1, b1); } else { tri(f0, b0, b1); tri(f0, b1, f1); }
+    if (u === 1) { tri(f0, b1, b0); tri(f0, f1, b1); bodyIndexCount = index.length; } else { tri(f0, b0, b1); tri(f0, b1, f1); }
   }
 
   const count = verts.length;
@@ -243,5 +248,7 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
   geo.setIndex(index);
   geo.computeVertexNormals();
   applyTurnMorphs(geo, makeStagePositions);
+  // 頂点ごとの根元〜小口の位置と、根元の面(最後の三角形)を除いた三角形の数。画面用のメッシュ(book/seam.js)が使う
+  geo.userData.turn = { u: Float32Array.from(verts, v => v.u), bodyIndexCount };
   return geo;
 }

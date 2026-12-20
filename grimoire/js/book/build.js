@@ -238,20 +238,13 @@ export function buildBook() {
   rig.rightPageMesh.name = 'RightPageUI';
   rig.rightCoverPivot.add(rig.rightPageMesh);
 
-  // 画面には、左右の紙面を1つにまとめたメッシュと、左右の束を1つにまとめたメッシュを出す
-  // (綴じ目の頂点を左右で共有して、合わせ目や、綴じ目の下の空洞の口に隙間ができないようにする。book/seam.js)。
-  // 材質は左右の束・紙面と同じものを使うので、ページの絵や色の差し替えはそのまま効く。
-  // 元の LeftPageUI / RightPageUI と LeftPageStack / RightPageStack は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない
-  rig.pageSurfaceMesh = new THREE.Mesh(buildPageSurfaceGeometry(leftPageGeo, rightPageGeo), [leftPageMat, rightPageMat]);
-  rig.pageSurfaceMesh.name = 'PageSurfaces';
-  rig.spineRig.add(rig.pageSurfaceMesh);
-  rig.leftPageMesh.visible = false;
-  rig.rightPageMesh.visible = false;
-
-  // 束の材質: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面]
+  // 画面には、左右の束を1つにまとめたメッシュを出す(一番上の紙の根元を左右で同じ位置の頂点にそろえる。book/seam.js)。
+  // 材質は左右の束と同じものを使うので、縞や色の差し替えはそのまま効く。
+  // 元の LeftPageStack / RightPageStack は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない。
+  // 束の材質: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 綴じ目の下の空洞の仕切り]
   rig.pageStackMesh = new THREE.Mesh(
     buildPageStackGeometry(leftBlockGeo, rightBlockGeo),
-    [leftBlockMats[0], leftBlockMats[2], rightBlockMats[0], rightBlockMats[2]]
+    [leftBlockMats[0], leftBlockMats[2], rightBlockMats[0], rightBlockMats[2], leftBlockMats[2]]
   );
   rig.pageStackMesh.name = 'PageStacks';
   rig.spineRig.add(rig.pageStackMesh);
@@ -291,16 +284,12 @@ export function buildBook() {
   rig.turningFrontMat = new THREE.MeshToonMaterial({
     color: new THREE.Color('#e8e3da'),
     gradientMap: rig.toonGradientTex,
-    side: THREE.FrontSide,
-    morphTargets: true,
-    morphNormals: true
+    side: THREE.FrontSide
   });
   rig.turningBackMat = new THREE.MeshToonMaterial({
     color: new THREE.Color('#e8e3da'),
     gradientMap: rig.toonGradientTex,
-    side: THREE.FrontSide,
-    morphTargets: true,
-    morphNormals: true
+    side: THREE.FrontSide
   });
 
   rig.turningFrontMesh = new THREE.Mesh(turningFrontGeo, rig.turningFrontMat);
@@ -317,13 +306,33 @@ export function buildBook() {
     map: rig.turningEdgeTex,
     gradientMap: rig.toonGradientTex,
     flatShading: state.flatShading,
-    side: THREE.FrontSide,
-    morphTargets: true,
-    morphNormals: true
+    side: THREE.FrontSide
   });
   rig.turningEdgeMesh = new THREE.Mesh(buildTurningEdgeGeometryWithMorphs(dims, TURN_SEGMENTS), rig.turningEdgeMat);
   rig.turningEdgeMesh.name = 'TurningPageEdge';
   rig.turningPageGroup.add(rig.turningEdgeMesh);
+
+  // 画面には、左右の紙面とめくる紙を1つにまとめたメッシュを出す。綴じ目では、左右の紙面の根元とめくる紙の根元を、
+  // 同じ位置の頂点にそろえる(合わせ目に隙間ができないようにする。book/seam.js)。
+  // 材質は元のメッシュと同じものを使うので、ページの絵や色の差し替えはそのまま効く。めくる紙の形は、元のメッシュの
+  // シェイプキーの重みと位置から毎回作る。
+  // 元の LeftPageUI / RightPageUI とめくる紙のメッシュは、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない
+  rig.pageSurfaceMesh = new THREE.Mesh(
+    buildPageSurfaceGeometry(leftPageGeo, rightPageGeo, {
+      group: rig.turningPageGroup,
+      front: rig.turningFrontMesh,
+      back: rig.turningBackMesh,
+      edge: rig.turningEdgeMesh
+    }),
+    [leftPageMat, rightPageMat, rig.turningFrontMat, rig.turningBackMat, rig.turningEdgeMat]
+  );
+  rig.pageSurfaceMesh.name = 'PageSurfaces';
+  rig.spineRig.add(rig.pageSurfaceMesh);
+  rig.leftPageMesh.visible = false;
+  rig.rightPageMesh.visible = false;
+  rig.turningFrontMesh.visible = false;
+  rig.turningBackMesh.visible = false;
+  rig.turningEdgeMesh.visible = false;
 
   refreshPageTextures();
   updateBookPose();

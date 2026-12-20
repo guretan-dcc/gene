@@ -20,7 +20,7 @@ const solidBox = (mesh, atlas, min, max, color) => mesh.box(min, max, {
 
 // 綴じ目: 左右の紙面は根元が少し重なる(紙面を持ち上げているため)。回した後の左右の根元の位置と、
 // 重なる(または触れる)ときの、真ん中の同じ位置(meet。そうでなければ null)を求める。
-// 開いた本の束の端の面・綴じ目の下の空洞をふさぐ面・見開きの紙面は、この同じ位置の頂点につなぐ
+// 開いた本の束の端の面と見開きの紙面は、根元をこの同じ位置の頂点につなぐ
 function seamMeet(dims, profile) {
   const { coverThick: ct, gutter: g } = dims;
   const turned = dir => {
@@ -101,23 +101,12 @@ function openBody(atlas, dims) {
   }
   mesh.turnAbout(0, 0, 0);
   if (meet) {
-    // 左右の端の面の、根元の上の頂点を、真ん中の同じ位置にそろえる
+    // 左右の端の面の、根元の上の頂点を、真ん中の同じ位置(紙面の根元と同じ位置)にそろえる。
+    // 綴じ目の下の空洞は、口を開けたままにする(ふさがない)
     rootTops.forEach(v => {
       mesh.positions[v * 3] = meet.x;
       mesh.positions[v * 3 + 1] = meet.y;
     });
-    // 綴じ目の下の空洞の口: 天地の端で、左右の束の端の面(縞)を、背表紙の上の中心線までの三角形でつなぐ。
-    // 三角形の頂点は、左右の端の面の根元の列(背表紙の上の端 → 根元の上の頂点)と、中心線の上の点で、左右で同じ位置を使う。
-    // 縞の座標は端の面の根元の列と同じ(高さ ÷ 縞の間隔 × 16)で、縞は端の面からそのまま続く
-    const foot = [meet.x, ct];
-    const apex = [meet.x, meet.y];
-    const apexHeight = stackPoint(profile, 1, 0, 1).y + PAGE_LIFT;
-    for (const z of [-pageH / 2, pageH / 2]) {
-      const normal = [0, 0, Math.sign(z)];
-      const uvs = [edge(0, 0), edge(0, 0), edge(0, apexHeight)];
-      mesh.tri([[-g, ct, z], [...foot, z], [...apex, z]], normal, uvs);
-      mesh.tri([[...foot, z], [g, ct, z], [...apex, z]], normal, uvs);
-    }
   }
   // 背表紙: 左右の表紙の間をつなぐ(回さない)
   mesh.box([-g, 0, -h / 2], [g, ct, h / 2], {

@@ -28,16 +28,37 @@ export function exportOBJ() {
 
     const geo = child.geometry;
     if (!geo || !geo.attributes || !geo.attributes.position) return;
-
-    const groupNames = geo.userData && geo.userData.groupNames;
-    let objectName = (groupNames && groupNames[geo.groups[0].materialIndex]) || child.name || 'mesh_' + meshIndex++;
-    output += `o ${objectName}\n`;
     const pos = geo.attributes.position;
+
+    // 左右の紙面・めくる紙を1つにした画面用のメッシュと、左右の束を1つにした画面用のメッシュは、これまでどおり別々のオブジェクト名
+    // (LeftPageUI / RightPageUI / TurningPage…、LeftPageStack / RightPageStack)で書く。材質ごとの group で名前を分けて、
+    // 名前が変わるところでオブジェクトを分ける。名前のない group(画面だけに置く仕切り)と、三角形が 0 の group(出ていないめくる紙)は書かない
+    const groupNames = geo.userData && geo.userData.groupNames;
+    const index = geo.index;
+    const parts = groupNames
+      ? geo.groups
+        .filter(group => group.count > 0 && groupNames[group.materialIndex])
+        .map(group => ({ start: group.start, count: group.count, name: groupNames[group.materialIndex] }))
+      : [{ start: 0, count: index ? index.count : pos.count, name: null }];
+    if (!parts.length) return;
+
+    // 書く三角形が使う頂点だけを、元の順に書く(使わない頂点が、浮いた点として残らない)
+    const used = new Uint8Array(pos.count);
+    parts.forEach(part => {
+      for (let i = part.start; i < part.start + part.count; i++) used[index ? index.getX(i) : i] = 1;
+    });
+    const remap = new Int32Array(pos.count).fill(-1);
+    let usedCount = 0;
+    for (let i = 0; i < pos.count; i++) if (used[i]) remap[i] = usedCount++;
+
+    let objectName = parts[0].name || child.name || 'mesh_' + meshIndex++;
+    output += `o ${objectName}\n`;
     const uv = geo.attributes.uv;
     const morphPos = geo.morphAttributes && geo.morphAttributes.position;
     const influences = child.morphTargetInfluences;
 
     for (let i = 0; i < pos.count; i++) {
+      if (!used[i]) continue;
       v.fromBufferAttribute(pos, i);
       if (morphPos && influences) {
         const bx = v.x, by = v.y, bz = v.z;
@@ -58,26 +79,19 @@ export function exportOBJ() {
     const hasUV = Boolean(uv);
     if (hasUV) {
       for (let i = 0; i < uv.count; i++) {
-        output += `vt ${uv.getX(i).toFixed(5)} ${uv.getY(i).toFixed(5)}\n`;
+        if (used[i]) output += `vt ${uv.getX(i).toFixed(5)} ${uv.getY(i).toFixed(5)}\n`;
       }
     }
 
-    const index = geo.index;
-    // 左右の紙面・左右の束を1つにした画面用のメッシュは、これまでどおり左右を別々のオブジェクト名
-    // (LeftPageUI / RightPageUI、LeftPageStack / RightPageStack)で書く。材質ごとの group が左右に分かれていて、
-    // 名前が変わるところでオブジェクトを分ける
-    const parts = groupNames
-      ? geo.groups.map(group => ({ start: group.start, count: group.count, name: groupNames[group.materialIndex] }))
-      : [{ start: 0, count: index ? index.count : pos.count, name: null }];
     parts.forEach(part => {
       if (part.name && part.name !== objectName) {
         objectName = part.name;
         output += `o ${objectName}\n`;
       }
       for (let i = part.start; i < part.start + part.count; i += 3) {
-        const a = index ? index.getX(i) : i;
-        const b = index ? index.getX(i + 1) : i + 1;
-        const c = index ? index.getX(i + 2) : i + 2;
+        const a = remap[index ? index.getX(i) : i];
+        const b = remap[index ? index.getX(i + 1) : i + 1];
+        const c = remap[index ? index.getX(i + 2) : i + 2];
         if (hasUV) {
           output += `f ${a + vertexOffset}/${a + uvOffset} ${b + vertexOffset}/${b + uvOffset} ${c + vertexOffset}/${c + uvOffset}\n`;
         } else {
@@ -86,8 +100,8 @@ export function exportOBJ() {
       }
     });
 
-    vertexOffset += pos.count;
-    if (hasUV) uvOffset += uv.count;
+    vertexOffset += usedCount;
+    if (hasUV) uvOffset += usedCount;
   });
 
   downloadText(output, 'grimoire-lowpoly.obj', 'text/plain');

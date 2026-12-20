@@ -43,7 +43,17 @@ export function applyPageStack(dims, open) {
   applyStackShape(rig.leftPageMesh.geometry, dims, -1, open, leftT);
   applyStackShape(rig.rightBlockMesh.geometry, dims, 1, open, rightT);
   applyStackShape(rig.rightPageMesh.geometry, dims, 1, open, rightT);
-  // 画面に出す、綴じ目が一体の紙面と束(book/seam.js)
+
+  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)=谷に差し込む。
+  // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる。
+  // (画面に出す紙面のメッシュが、めくる紙の位置から形を作るので、先に位置を決める)
+  if (rig.turningPageGroup) {
+    const valley = valleyPoint(dims, open, leftT, rightT);
+    rig.turningPageGroup.position.set(valley.x, valley.y, 0);
+  }
+
+  // 画面に出す、綴じ目が一体の紙面(めくる紙を含む)と束(book/seam.js)。
+  // 綴じ目の頂点は、左右の紙面・めくる紙の根元・左右の束で、同じ位置にそろえる
   if (rig.pageSurfaceMesh) updatePageSurfaceGeometry(rig.pageSurfaceMesh.geometry, dims, open, leftT, rightT);
   if (rig.pageStackMesh) updatePageStackGeometry(rig.pageStackMesh.geometry, dims, open, leftT, rightT);
 
@@ -66,14 +76,6 @@ export function applyPageStack(dims, open) {
     pair.right.visible = !at.left;
     (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
   });
-
-  // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)=谷に差し込む。
-  // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる。
-  // 紙の根元はそのすき間をふさぐ大きさがあり、下側は谷より下へ出ない(book/geometry.js の slabPoint)
-  if (rig.turningPageGroup) {
-    const valley = valleyPoint(dims, open, leftT, rightT);
-    rig.turningPageGroup.position.set(valley.x, valley.y, 0);
-  }
 
   updateShapeKeyReadout(open, leftT, rightT, flipAnim.active || flipAnim.manualScrub ? getActiveTurnProgress() : null);
 }

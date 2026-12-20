@@ -19,8 +19,12 @@ export class UvMesh {
     this.turn = angle ? { x, y, cos: Math.cos(angle), sin: Math.sin(angle) } : null;
   }
 
-  // 頂点(位置・法線・UV)を追加して、最初の頂点の番号を返す。座標は three.js(右手系)で指定し、書き出し時に Unity(左手系)へ変換する
-  addCorners(points, normal, uvs) {
+  // points: 一周する順の4点 / normal: 表にする向き / uvs: 各点のUV(1組なら全点で共通)
+  // 座標は three.js(右手系)で指定し、書き出し時に Unity(左手系)へ変換する
+  quad(points, normal, uvs) {
+    const n = cross(sub(points[1], points[0]), sub(points[2], points[0]));
+    const flipped = cross(sub(points[2], points[0]), sub(points[3], points[0]));
+    const facing = dot(n, normal) + dot(flipped, normal);
     const length = Math.hypot(...normal) || 1;
     const base = this.positions.length / 3;
     const t = this.turn;
@@ -34,25 +38,8 @@ export class UvMesh {
       this.normals.push(nx / length, ny / length, -normal[2] / length);
       this.uvs.push(...(uvs.length === 2 && typeof uvs[0] === 'number' ? uvs : uvs[i]));
     });
-    return base;
-  }
-
-  // points: 一周する順の4点 / normal: 表にする向き / uvs: 各点のUV(1組なら全点で共通)
-  quad(points, normal, uvs) {
-    const n = cross(sub(points[1], points[0]), sub(points[2], points[0]));
-    const flipped = cross(sub(points[2], points[0]), sub(points[3], points[0]));
-    const facing = dot(n, normal) + dot(flipped, normal);
-    const base = this.addCorners(points, normal, uvs);
     // z を反転するので、Unity で表になる順は右手系の表と逆
     const order = facing > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
-    this.indices.push(...order.map(i => base + i));
-  }
-
-  // points: 一周する順の3点(そのほかは quad と同じ)
-  tri(points, normal, uvs) {
-    const facing = dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), normal);
-    const base = this.addCorners(points, normal, uvs);
-    const order = facing > 0 ? [0, 2, 1] : [0, 1, 2];
     this.indices.push(...order.map(i => base + i));
   }
 

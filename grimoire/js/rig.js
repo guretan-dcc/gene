@@ -12,7 +12,7 @@ export const rig = {
   rightBlockMesh: undefined,
   leftPageMesh: undefined,
   rightPageMesh: undefined,
-  // 画面用に綴じ目を一体にしたメッシュ(左右の紙面を1つにしたものと、左右の束を1つにしたもの)。GLB には入れない(book/seam.js)
+  // 画面用に綴じ目を一体にしたメッシュ(左右の紙面とめくる紙を1つにしたものと、左右の束を1つにしたもの)。GLB には入れない(book/seam.js)
   pageSurfaceMesh: undefined,
   pageStackMesh: undefined,
   tabMeshes: [],
