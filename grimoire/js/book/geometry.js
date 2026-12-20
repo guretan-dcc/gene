@@ -225,13 +225,12 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
     }
   }
   // 小口(u = 1。外向きは紙の向き)と根元(u = 0。外向きは逆)
-  let bodyIndexCount = index.length;
   for (const u of [1, 0]) {
     const f0 = add(u, -half, 'front', 0);
     const f1 = add(u, half, 'front', 1);
     const b0 = add(u, -half, 'back', 0);
     const b1 = add(u, half, 'back', 1);
-    if (u === 1) { tri(f0, b1, b0); tri(f0, f1, b1); bodyIndexCount = index.length; } else { tri(f0, b0, b1); tri(f0, b1, f1); }
+    if (u === 1) { tri(f0, b1, b0); tri(f0, f1, b1); } else { tri(f0, b0, b1); tri(f0, b1, f1); }
   }
 
   const count = verts.length;
@@ -248,7 +247,7 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
   geo.setIndex(index);
   geo.computeVertexNormals();
   applyTurnMorphs(geo, makeStagePositions);
-  // 頂点ごとの根元〜小口の位置と、根元の面(最後の三角形)を除いた三角形の数。画面用のメッシュ(book/seam.js)が使う
-  geo.userData.turn = { u: Float32Array.from(verts, v => v.u), bodyIndexCount };
+  // 頂点ごとの根元〜小口の位置と、表(0)・裏(1)のどちらの面の側か。画面用のメッシュ(book/seam.js)が使う
+  geo.userData.turn = { u: Float32Array.from(verts, v => v.u), face: Uint8Array.from(verts, v => (v.side === 'front' ? 0 : 1)) };
   return geo;
 }

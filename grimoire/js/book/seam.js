@@ -1,7 +1,8 @@
 // 綴じ目(左右の紙面・左右の束・めくる紙の根元が出会うところ)を一体に見せる、画面用のメッシュ
 //  - PageSurfaces: 左右の紙面と、めくる紙(表・裏・側面)を1つのメッシュにまとめたもの。
-//    綴じ目では、左右の紙面の根元とめくる紙の根元が、同じ位置の頂点になる。だから合わせ目に隙間ができない
-//  - PageStacks: 左右の束を1つのメッシュにまとめたもの。一番上の紙の根元は、左右とも同じ位置の頂点にする。
+//    めくる紙は、根元まで元の厚みのまま(細くしない)。左の紙面の根元は紙の表の面の根元の角、右の紙面の根元は裏の面の根元の角と、
+//    同じ位置の頂点になる。だから合わせ目に隙間ができない
+//  - PageStacks: 左右の束を1つのメッシュにまとめたもの。一番上の紙の根元は、左右の紙面の根元と同じ位置の頂点にする。
 //    綴じ目の下の空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、空洞の真ん中に仕切りを1枚置く
 // 画面にだけ出す。書き出し(GLB)は、左右別々の紙面・束と、めくる紙(シェイプキー付き)をそのまま書き出す(export/models.js)
 import { foldAngle, stackProfile, stackPoint, seamRoots, STACK_SEGMENTS } from './stack.js';
@@ -27,15 +28,17 @@ function seamPull(dims, open, leftT, rightT) {
   return { x: (roots.left + roots.right) * 0.5, y: roots.y, dx: (roots.right - roots.left) * 0.5 };
 }
 
+const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
+
 /**
  * 表紙の座標系の束の頂点(u, v)を、背表紙の座標系(本の骨組み spineRig の中)に直して pos に書く。
  * 表紙の回転と中心の位置は pose.js の updateBookPose と同じ(左の表紙は -fold、右は +fold だけ回る)。
  *
- * めくる紙が空中にある間は、左右の一番上の紙の根元の間にすき間があく。そこで、根元の近くだけを真ん中へ寄せて、
- * 左右の根元を同じ位置にそろえる(寄せるのは横方向だけ。寄せる量は、根元(u = 0)で最大、紙面の最初の分割の終わり(u = PULL_U)で 0、
- * 束の中では下の紙ほど小さく、一番下の紙は動かさない)。紙面と束の一番上の紙は、同じだけ寄せるので、浮かせた高さは変わらない。
+ * めくる紙が空中にある間は、左右の根元を、めくる紙の根元の角に合わせて動かす(shift: 根元の動かす量)。
+ * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、紙面の最初の分割の終わり(u = PULL_U)で 0、
+ * 束の中では下の紙ほど小さく、一番下の紙は動かさない。紙面と束の一番上の紙は同じだけ動かすので、浮かせた高さは変わらない。
  */
-function placeInSpine(pos, offset, stack, dir, dims, open, stackT, pull) {
+function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift) {
   const fold = foldAngle(dims, open);
   const cos = Math.cos(fold);
   const s = dir * Math.sin(fold);
@@ -46,8 +49,8 @@ function placeInSpine(pos, offset, stack, dir, dims, open, stackT, pull) {
     const y = p.y + stack.lift;
     const k = (offset + i) * 3;
     const weight = stack.u[i] < PULL_U ? stack.v[i] * (1 - stack.u[i] / PULL_U) : 0;
-    pos[k] = pivotX + p.x * cos - y * s - dir * pull.dx * weight;
-    pos[k + 1] = p.x * s + y * cos;
+    pos[k] = pivotX + p.x * cos - y * s + shift.x * weight;
+    pos[k + 1] = p.x * s + y * cos + shift.y * weight;
     pos[k + 2] = stack.z[i];
   }
 }
@@ -78,10 +81,8 @@ export function buildPageSurfaceGeometry(leftGeo, rightGeo, leaf) {
   const index = [];
   sources.forEach((source, n) => {
     const array = source.index.array;
-    // めくる紙の側面は、根元の面(最後の2つの三角形)を入れない。根元は1本の線につぶれて、見えないので
-    const length = n === 4 ? source.userData.turn.bodyIndexCount : array.length;
-    geo.addGroup(index.length, length, n);
-    for (let i = 0; i < length; i++) index.push(array[i] + offsets[n]);
+    geo.addGroup(index.length, array.length, n);
+    for (let i = 0; i < array.length; i++) index.push(array[i] + offsets[n]);
   });
   geo.setIndex(index);
 
@@ -93,19 +94,16 @@ export function buildPageSurfaceGeometry(leftGeo, rightGeo, leaf) {
       if (right.u[j] <= ROOT_U && Math.abs(right.z[j] - left.z[i]) < 1e-6) roots.push([i, nL + j]);
     }
   }
-  // 根元の天地の位置(z)。めくる紙の根元も、この位置の頂点にそろえる
-  const rootZ = [0, 0];
-  roots.forEach(([a]) => { rootZ[left.z[a] < 0 ? 0 : 1] = left.z[a]; });
-
   let leafData = null;
   if (leaf) {
     const parts = [leaf.front, leaf.back, leaf.edge].map((mesh, n) => {
       const source = mesh.geometry;
-      const turnU = source.userData.turn.u;
+      const { u: turnU, face } = source.userData.turn;
       const base = source.attributes.position.array;
+      // 根元の頂点と、それが表(0)・裏(1)のどちらの面の側か(表・裏のメッシュは、そのメッシュ全体が表または裏)
       const rootVertices = [];
       for (let i = 0; i < turnU.length; i++) {
-        if (turnU[i] <= ROOT_U) rootVertices.push({ i, side: base[i * 3 + 2] < 0 ? 0 : 1 });
+        if (turnU[i] <= ROOT_U) rootVertices.push({ i, face: face ? face[i] : n });
       }
       return {
         mesh,
@@ -119,7 +117,7 @@ export function buildPageSurfaceGeometry(leftGeo, rightGeo, leaf) {
     leafData = { group: leaf.group, parts, lengths: geo.groups.slice(2).map(group => group.count) };
   }
 
-  geo.userData.seam = { left, right, nL, roots, rootZ, leaf: leafData };
+  geo.userData.seam = { left, right, nL, roots, leaf: leafData };
   // OBJ 書き出しで、左右の紙面とめくる紙を、これまでどおり別々のオブジェクト名で書くための名前(材質の番号 = 左 0 / 右 1 / 表 2 / 裏 3 / 側面 4)
   geo.userData.groupNames = ['LeftPageUI', 'RightPageUI', 'TurningPageFront', 'TurningPageBack', 'TurningPageEdge'].slice(0, sources.length);
   return geo;
@@ -128,44 +126,63 @@ export function buildPageSurfaceGeometry(leftGeo, rightGeo, leaf) {
 /**
  * 紙面の頂点を、今の形に更新する。形は左右の束の一番上の紙(book/stack.js)と同じで、
  * 表紙の座標系ではなく背表紙の座標系に直して並べる。
- * 左右の根元は、真ん中の同じ位置にそろえる(めくる紙が空中にある間は、根元の近くを真ん中へ寄せてから)。
- * めくる紙が出ているときは、その根元も同じ位置にそろえる。
+ * めくる紙が出ているときは、めくる紙を元の厚みのまま置き、左の紙面の根元を表の面の根元の角、右の紙面の根元を裏の面の根元の角と
+ * 同じ位置の頂点にする(根元の近くだけ動かす)。めくる紙が出ていないときは、左右の根元を真ん中の同じ位置にそろえる。
+ * 返す値は、束(updatePageStackGeometry)が根元をそろえるための { left, right: 左右の紙面の根元の位置 [x, y], corners: めくる紙の根元の角(なければ null) }
  */
 export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT) {
-  const { left, right, nL, roots, rootZ, leaf } = geo.userData.seam;
+  const { left, right, nL, roots, leaf } = geo.userData.seam;
   const pos = geo.attributes.position.array;
-  const pull = seamPull(dims, open, leftT, rightT);
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, pull);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, pull);
+  // まず、動かさない形に並べて、左右の根元の元の位置を知る
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT);
 
-  // 左右の根元の2点を、同じ位置の1つの頂点にする(位置の値が完全に同じになる)
-  for (const [a, b] of roots) {
-    const x = (pos[a * 3] + pos[b * 3]) * 0.5;
-    const y = (pos[a * 3 + 1] + pos[b * 3 + 1]) * 0.5;
-    pos[a * 3] = pos[b * 3] = x;
-    pos[a * 3 + 1] = pos[b * 3 + 1] = y;
-  }
+  let corners = null;
+  geo.groups.slice(2).forEach((group, n) => { group.count = leaf && leaf.group.visible ? leaf.lengths[n] : 0; });
+  if (leaf && leaf.group.visible) corners = placeTurningLeaf(pos, leaf);
 
-  if (leaf) {
-    const visible = leaf.group.visible;
-    geo.groups.slice(2).forEach((group, n) => { group.count = visible ? leaf.lengths[n] : 0; });
-    if (visible && roots.length) placeTurningLeaf(pos, leaf, pos[roots[0][0] * 3], pos[roots[0][0] * 3 + 1], rootZ);
+  let shiftL;
+  let shiftR;
+  if (roots.length) {
+    const [a, b] = roots[0];
+    if (corners) {
+      shiftL = { x: corners.front[0] - pos[a * 3], y: corners.front[1] - pos[a * 3 + 1] };
+      shiftR = { x: corners.back[0] - pos[b * 3], y: corners.back[1] - pos[b * 3 + 1] };
+    } else {
+      // めくる紙がないときは、左右の根元の間のすき間(あれば)を、真ん中へ寄せて閉じる
+      const mid = [(pos[a * 3] + pos[b * 3]) * 0.5, (pos[a * 3 + 1] + pos[b * 3 + 1]) * 0.5];
+      shiftL = { x: mid[0] - pos[a * 3], y: mid[1] - pos[a * 3 + 1] };
+      shiftR = { x: mid[0] - pos[b * 3], y: mid[1] - pos[b * 3 + 1] };
+    }
+    placeInSpine(pos, 0, left, -1, dims, open, leftT, shiftL);
+    placeInSpine(pos, nL, right, 1, dims, open, rightT, shiftR);
+    // 根元の頂点を、同じ位置の値にそろえる(位置の値が完全に同じになる)
+    for (const [i, j] of roots) {
+      const front = corners ? corners.front : [pos[i * 3], pos[i * 3 + 1]];
+      const back = corners ? corners.back : front;
+      pos[i * 3] = front[0];
+      pos[i * 3 + 1] = front[1];
+      pos[j * 3] = back[0];
+      pos[j * 3 + 1] = back[1];
+    }
   }
 
   geo.attributes.position.needsUpdate = true;
   geo.computeVertexNormals();
   if (geo.computeBoundingSphere) geo.computeBoundingSphere();
+  const rootOf = i => [pos[i * 3], pos[i * 3 + 1]];
+  return { left: roots.length ? rootOf(roots[0][0]) : null, right: roots.length ? rootOf(roots[0][1]) : null, corners };
 }
 
 /**
- * めくる紙(表・裏・側面)の頂点を、今の形(シェイプキーの重みと、親のグループの位置・回転・拡大)で pos に書く。
- * 根元の頂点は、左右の紙面の根元と同じ位置(x, y は rootX, rootY、天地の位置は rootZ)の頂点にする。
- * 紙の根元は、表と裏が1本の線に合わさって、そこから厚みが増えていく。
+ * めくる紙(表・裏・側面)の頂点を、今の形(シェイプキーの重みと位置から、親のグループの位置・回転・拡大まで)で pos に書く。
+ * 根元は表と裏が元の厚みだけ離れたまま。根元の角(表の面側と裏の面側)の位置を返す。
+ * 側面(根元の面を含む)の根元の頂点は、表の面・裏の面の根元と、完全に同じ値にそろえる。
  */
-function placeTurningLeaf(pos, leaf, rootX, rootY, rootZ) {
+function placeTurningLeaf(pos, leaf) {
   leaf.group.updateMatrix();
   const e = leaf.group.matrix.elements;
-  leaf.parts.forEach(({ mesh, offset, count, base, targets, rootVertices }) => {
+  leaf.parts.forEach(({ mesh, offset, count, base, targets }) => {
     const weights = mesh.morphTargetInfluences;
     for (let i = 0; i < count; i++) {
       const bx = base[i * 3];
@@ -186,23 +203,32 @@ function placeTurningLeaf(pos, leaf, rootX, rootY, rootZ) {
       pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
       pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
     }
-    rootVertices.forEach(({ i, side }) => {
-      const k = (offset + i) * 3;
-      pos[k] = rootX;
-      pos[k + 1] = rootY;
-      pos[k + 2] = rootZ[side];
+  });
+  // 根元の角: 表の面の根元(左の紙面の側)と、裏の面の根元(右の紙面の側)
+  const corner = part => {
+    const k = (part.offset + part.rootVertices[0].i) * 3;
+    return [pos[k], pos[k + 1]];
+  };
+  const corners = { front: corner(leaf.parts[0]), back: corner(leaf.parts[1]) };
+  leaf.parts.forEach(part => {
+    part.rootVertices.forEach(({ i, face }) => {
+      const k = (part.offset + i) * 3;
+      const c = face ? corners.back : corners.front;
+      pos[k] = c[0];
+      pos[k + 1] = c[1];
     });
   });
+  return corners;
 }
 
 /**
  * 左右の束(BoxGeometry 由来で userData.stack を持つもの)を、1つのジオメトリにまとめる。
  * 材質は 5 つ: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 仕切り]。
  *
- * 左右の束の一番上の紙の根元(綴じ目)は、どの面の頂点も、同じ位置の頂点にそろえる(updatePageStackGeometry)。
- * 綴じ目の下には、左右の束の根元の面に囲まれた三角形の空洞があり、天地の端に口が開いている。口はふさがないが、
+ * 一番上の紙の根元(綴じ目)は、左右の紙面の根元と同じ位置の頂点にする(updatePageStackGeometry)。
+ * 綴じ目の下には、左右の束の根元の面と、めくる紙の根元の面に囲まれた空洞があり、天地の端に口が開いている。口はふさがないが、
  * 端から端まで見通せて、向こう側の背景が細い線のように見えることがないよう、空洞の真ん中(天地の中央)に、
- * 空洞の断面と同じ形の仕切りを表裏2枚(中の面は、どちら向きからでも見えるように)置く。
+ * 空洞の断面と同じ形の仕切りを表裏2枚(中の面は、どちらの向きからでも見えるように)置く。
  */
 export function buildPageStackGeometry(leftGeo, rightGeo) {
   const left = leftGeo.userData.stack;
@@ -211,13 +237,13 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   const nR = rightGeo.attributes.position.count;
 
   // 一番上の紙の根元の頂点(面ごとに分かれているので複数ある)と、一番下の紙の根元の頂点(空洞の下の角)
-  const topRoots = [];
+  const topRoots = [[], []];
   let bottomLeft = -1;
   let bottomRight = -1;
   [[left, 0], [right, nL]].forEach(([stack, offset], side) => {
     for (let i = 0; i < stack.u.length; i++) {
       if (stack.u[i] > ROOT_U) continue;
-      if (stack.v[i] >= TOP_V) topRoots.push(offset + i);
+      if (stack.v[i] >= TOP_V) topRoots[side].push(offset + i);
       else if (stack.v[i] <= BOTTOM_V) {
         if (side === 0 && bottomLeft < 0) bottomLeft = offset + i;
         if (side === 1 && bottomRight < 0) bottomRight = offset + i;
@@ -225,8 +251,8 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
     }
   });
   const hasBaffle = bottomLeft >= 0 && bottomRight >= 0;
-  const baffle = nL + nR; // 仕切りの頂点 6 つの先頭(表向き 3 つ + 裏向き 3 つ)
-  const total = nL + nR + (hasBaffle ? 6 : 0);
+  const baffle = nL + nR; // 仕切りの頂点 8 つの先頭(表向き 4 つ + 裏向き 4 つ。どちらも 左下・右下・右上・左上 の順)
+  const total = nL + nR + (hasBaffle ? 8 : 0);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3));
@@ -246,8 +272,10 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
     });
   });
   if (hasBaffle) {
-    // 左の下の角 → 右の下の角 → 谷、の順で、+z 向きの面。裏向きは、頂点の順を逆にする
-    lists[BAFFLE_MATERIAL].push(baffle, baffle + 1, baffle + 2, baffle + 3, baffle + 4, baffle + 5);
+    // 表向き(+z): 左下 → 右下 → 右上 → 左上。裏向きは、頂点の順を逆にする
+    const f = baffle;
+    const b = baffle + 4;
+    lists[BAFFLE_MATERIAL].push(f, f + 1, f + 2, f, f + 2, f + 3, b, b + 2, b + 1, b, b + 3, b + 2);
   }
 
   const index = [];
@@ -265,35 +293,46 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
 }
 
 /**
- * 束の頂点を、今の形に更新する。左右の束は背表紙の座標系に直して並べ(根元の近くは真ん中へ寄せる)、
- * 一番上の紙の根元は、左右とも真ん中の同じ位置(book/stack.js の seamRoots の真ん中)にそろえる。
- * 仕切りは、左右の束の一番下の根元(空洞の下の角)と、その真ん中の位置を結ぶ三角形。
+ * 束の頂点を、今の形に更新する。左右の束は背表紙の座標系に直して並べる。
+ * 一番上の紙の根元は、左右の紙面の根元と同じ位置の頂点にして(seam: updatePageSurfaceGeometry の返す値)、紙面と束の間に隙間をあけない。
+ * 根元の近くの他の頂点は、根元を動かした分を、根元からの距離で減らしながら動かす。
+ * 仕切りは、左右の束の一番下の根元(空洞の下の角)と、空洞の上の角(めくる紙の根元の角。ないときは真ん中の谷)を結ぶ四角形。
  */
-export function updatePageStackGeometry(geo, dims, open, leftT, rightT) {
+export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
   const { left, right, nL, topRoots, bottomLeft, bottomRight, baffle } = geo.userData.stackSeam;
   const pos = geo.attributes.position.array;
   const pull = seamPull(dims, open, leftT, rightT);
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, pull);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, pull);
+  const corners = seam && seam.corners;
+  // 一番上の紙の根元の行き先。seam がないときは、左右とも真ん中の谷
+  const target = [seam && seam.left ? seam.left : [pull.x, pull.y], seam && seam.right ? seam.right : [pull.x, pull.y]];
 
-  for (const i of topRoots) {
-    pos[i * 3] = pull.x;
-    pos[i * 3 + 1] = pull.y;
-  }
+  // 動かさない形に並べて、根元の元の位置から、行き先までの動かす量を求める
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT);
+  const shift = topRoots.map((list, side) => (list.length
+    ? { x: target[side][0] - pos[list[0] * 3], y: target[side][1] - pos[list[0] * 3 + 1] }
+    : NO_SHIFT));
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0]);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1]);
+  topRoots.forEach((list, side) => list.forEach(i => {
+    pos[i * 3] = target[side][0];
+    pos[i * 3 + 1] = target[side][1];
+  }));
 
   if (baffle >= 0) {
-    const corners = [
+    const quad = [
       [pos[bottomLeft * 3], pos[bottomLeft * 3 + 1]],
       [pos[bottomRight * 3], pos[bottomRight * 3 + 1]],
-      [pull.x, pull.y]
+      corners ? corners.back : target[1],
+      corners ? corners.front : target[0]
     ];
-    // 表向き(左の下の角, 右の下の角, 谷)と、裏向き(左の下の角, 谷, 右の下の角)。どちらも天地の中央(z = 0)
-    [0, 1, 2, 0, 2, 1].forEach((corner, n) => {
+    // 表向きと裏向き(どちらも天地の中央 z = 0)
+    for (let n = 0; n < 8; n++) {
       const k = (baffle + n) * 3;
-      pos[k] = corners[corner][0];
-      pos[k + 1] = corners[corner][1];
+      pos[k] = quad[n % 4][0];
+      pos[k + 1] = quad[n % 4][1];
       pos[k + 2] = 0;
-    });
+    }
   }
 
   geo.attributes.position.needsUpdate = true;

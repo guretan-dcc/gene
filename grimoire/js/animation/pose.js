@@ -54,8 +54,8 @@ export function applyPageStack(dims, open) {
 
   // 画面に出す、綴じ目が一体の紙面(めくる紙を含む)と束(book/seam.js)。
   // 綴じ目の頂点は、左右の紙面・めくる紙の根元・左右の束で、同じ位置にそろえる
-  if (rig.pageSurfaceMesh) updatePageSurfaceGeometry(rig.pageSurfaceMesh.geometry, dims, open, leftT, rightT);
-  if (rig.pageStackMesh) updatePageStackGeometry(rig.pageStackMesh.geometry, dims, open, leftT, rightT);
+  const seam = rig.pageSurfaceMesh ? updatePageSurfaceGeometry(rig.pageSurfaceMesh.geometry, dims, open, leftT, rightT) : null;
+  if (rig.pageStackMesh) updatePageStackGeometry(rig.pageStackMesh.geometry, dims, open, leftT, rightT, seam);
 
   // 束の側面の縞は紙1枚ぶん(縞の間隔 = 紙の厚み)。縞はテクスチャに 16 本あり、下(表紙側)から数える。
   // 束の厚みは紙の枚数ぶんなので、縞はちょうど枚数だけ並ぶ。めくると、左の束に縞が1本増え、右の束から1本減る
