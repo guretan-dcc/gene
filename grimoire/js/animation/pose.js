@@ -123,7 +123,8 @@ export function applyTurningShapeKeys(p) {
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
   // (そのときの左右の束の厚みで合わせる。束の厚みは紙が離れる・降りる間にだけ変わる)
   const dims = getBookDims();
-  const { leftT, rightT } = getStackThicknesses(dims, { base: flipAnim.turnBase, p: clamped });
+  // 右の束は、紙が離れた瞬間に薄くなるが、めくる紙の姿勢は、離れる間になめらかに切り替える(leafRightT)
+  const { leftT, leafRightT: rightT } = getStackThicknesses(dims, { base: flipAnim.turnBase, p: clamped });
   const slopeMid = getStackSlope(dims.halfT, dims);
   const slopeRight = getStackSlope(rightT, dims);
   const slopeLeft = getStackSlope(leftT, dims);
