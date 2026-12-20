@@ -6,6 +6,7 @@
 //    綴じ目の下の空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、空洞の真ん中に仕切りを1枚置く
 // 画面にだけ出す。書き出し(GLB)は、左右別々の紙面・束と、めくる紙(シェイプキー付き)をそのまま書き出す(export/models.js)
 import { foldAngle, stackProfile, stackPoint, seamRoots, STACK_SEGMENTS } from './stack.js';
+import { PAGE_SURFACE_LIFT } from './geometry.js';
 
 // 根元の頂点とみなす u の上限(u = 0 が根元)
 const ROOT_U = 1e-6;
@@ -16,6 +17,12 @@ const BOTTOM_V = 1e-6;
 const PULL_U = 1 / STACK_SEGMENTS;
 // BoxGeometry の面の順(+X, -X, +Y, -Y, +Z, -Z)のうち、上面と底面(紙の色)
 const TOP_BOTTOM_FACES = new Set([2, 3]);
+// 画面の束は、上端を紙面(PAGE_SURFACE_LIFT だけ浮いている)のすぐ下まで持ち上げる。
+// 紙面と束の上面の間に隙間があると、低い角度から小口を見たとき、薄い紙が束の上に乗っているように見えてしまう。
+// 紙面のすぐ下(0.0005)まで上げて、隙間を見えなくする。上面は紙面の下に隠れるので、重なって見えることはない
+const STACK_TOP_RAISE = PAGE_SURFACE_LIFT - 0.0005;
+// 現在の持ち上げ量。OBJ の書き出しの間だけ 0 にして、束の高さを書き出し用のまま(これまでどおり)にする(export/models.js)
+export const seamOptions = { stackTopRaise: STACK_TOP_RAISE, defaultStackTopRaise: STACK_TOP_RAISE };
 // 束の材質の番号: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 仕切り]
 const BAFFLE_MATERIAL = 4;
 
@@ -38,7 +45,7 @@ const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
  * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、紙面の最初の分割の終わり(u = PULL_U)で 0、
  * 束の中では下の紙ほど小さく、一番下の紙は動かさない。紙面と束の一番上の紙は同じだけ動かすので、浮かせた高さは変わらない。
  */
-function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift) {
+function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift, raise = 0) {
   const fold = foldAngle(dims, open);
   const cos = Math.cos(fold);
   const s = dir * Math.sin(fold);
@@ -46,7 +53,7 @@ function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift) {
   const pivotX = dir * dims.gutter; // 表紙の軸(背表紙の端)
   for (let i = 0; i < stack.u.length; i++) {
     const p = stackPoint(profile, dir, stack.u[i], stack.v[i]);
-    const y = p.y + stack.lift;
+    const y = p.y + stack.lift + raise * stack.v[i]; // raise: 上ほど大きく持ち上げる(一番下は動かさない)
     const k = (offset + i) * 3;
     const weight = stack.u[i] < PULL_U ? stack.v[i] * (1 - stack.u[i] / PULL_U) : 0;
     pos[k] = pivotX + p.x * cos - y * s + shift.x * weight;
@@ -307,13 +314,13 @@ export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
   const target = [seam && seam.left ? seam.left : [pull.x, pull.y], seam && seam.right ? seam.right : [pull.x, pull.y]];
 
   // 動かさない形に並べて、根元の元の位置から、行き先までの動かす量を求める
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT);
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT, seamOptions.stackTopRaise);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT, seamOptions.stackTopRaise);
   const shift = topRoots.map((list, side) => (list.length
     ? { x: target[side][0] - pos[list[0] * 3], y: target[side][1] - pos[list[0] * 3 + 1] }
     : NO_SHIFT));
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0]);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1]);
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0], seamOptions.stackTopRaise);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1], seamOptions.stackTopRaise);
   topRoots.forEach((list, side) => list.forEach(i => {
     pos[i * 3] = target[side][0];
     pos[i * 3 + 1] = target[side][1];

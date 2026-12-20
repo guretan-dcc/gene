@@ -1,7 +1,8 @@
 // OBJ / GLB 書き出し
 import { state } from '../state.js';
 import { createPageTexture } from '../textures/pages.js';
-import { applyTurningShapeKeys } from '../animation/pose.js';
+import { applyTurningShapeKeys, updateBookPose } from '../animation/pose.js';
+import { seamOptions } from '../book/seam.js';
 import { getBookDims, getStackThicknesses } from '../book/dimensions.js';
 import { stackKeyWeights } from '../book/stack.js';
 import { showToast } from '../ui/toast.js';
@@ -9,6 +10,18 @@ import { downloadDataUrl, downloadText } from './download.js';
 import { rig } from '../rig.js';
 
 export function exportOBJ() {
+  // 画面の束は、上端を紙面のすぐ下まで持ち上げている(book/seam.js)。OBJ には、これまでどおりの高さで書く
+  seamOptions.stackTopRaise = 0;
+  updateBookPose();
+  try {
+    writeOBJ();
+  } finally {
+    seamOptions.stackTopRaise = seamOptions.defaultStackTopRaise;
+    updateBookPose();
+  }
+}
+
+function writeOBJ() {
   rig.bookRoot.updateMatrixWorld(true);
   let output = '# Grimoire Forge Low-Poly Book (.OBJ)\n';
   let vertexOffset = 1;
