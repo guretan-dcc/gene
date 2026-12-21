@@ -1,11 +1,13 @@
 // 開閉とシェイプキーの反映
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
-import { getBookDims, getStackThicknesses, getStackSlope, getStackLength } from '../book/dimensions.js';
+import { getBookDims, getStackThicknesses, getLeafPose } from '../book/dimensions.js';
 import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
 import { updatePageSurfaceGeometry, updatePageStackGeometry } from '../book/seam.js';
+import { turnStageWeights } from '../book/curves.js';
 import { createPageTexture } from '../textures/pages.js';
-import { getTabSpreads, getTabPlacement } from '../book/edge.js';
+import { getTabSpreads, getTabPlacement, getTurningTab } from '../book/edge.js';
+import { getRidingTabPose } from '../book/tab-ride.js';
 import { rig } from '../rig.js';
 
 export function refreshPageTextures() {
@@ -67,11 +69,25 @@ export function applyPageStack(dims, open) {
     rig.rightEdgeTex.repeat.set(1, Math.max(0.05, rightT / (16 * stripe)));
   }
 
-  // 見出しタブを束の端に合わせる
+  // 見出しタブを束の端に合わせる。紙が空中にある間は、めくる紙に付いているタブを、紙といっしょに動かす(book/tab-ride.js)
   const tabSpreads = getTabSpreads(state.spreads);
+  const turning = turn && turn.p > 0 && turn.p < 1 && rig.turningFrontMesh && rig.turningBackMesh
+    ? getTurningTab(tabSpreads, stack.turnBase)
+    : -1;
   rig.tabMeshes.forEach((pair, i) => {
     if (i >= tabSpreads.length) return;
+    if (i === turning) {
+      const at = getRidingTabPose(dims, open, i, tabSpreads, state.spreads.length, turn,
+        { front: rig.turningFrontMesh.geometry, back: rig.turningBackMesh.geometry });
+      pair.left.visible = false;
+      pair.right.visible = false;
+      pair.turn.visible = true;
+      pair.turn.position.set(at.x, at.y, at.z);
+      pair.turn.rotation.z = at.angle;
+      return;
+    }
     const at = getTabPlacement(dims, open, i, tabSpreads, state.spreads.length, stack);
+    pair.turn.visible = false;
     pair.left.visible = at.left;
     pair.right.visible = !at.left;
     (at.left ? pair.left : pair.right).position.set(at.x, at.y, at.z);
@@ -101,39 +117,21 @@ export function getActiveTurnProgress() {
 export function applyTurningShapeKeys(p) {
   if (!rig.turningFrontMesh || !rig.turningBackMesh || !rig.turningPageGroup) return;
   const clamped = Math.max(0, Math.min(1, p));
-  const scaled = clamped * TURN_STAGE_COUNT;
-  const seg = Math.min(TURN_STAGE_COUNT - 1, Math.floor(scaled));
-  const alpha = scaled - seg;
 
-  // 表の面・裏の面・側面は、同じシェイプキーで一緒に動く
+  // 表の面・裏の面・側面は、同じシェイプキーで一緒に動く(重みの決め方は book/curves.js の turnStageWeights)
+  const weights = turnStageWeights(clamped);
   const turnMeshes = [rig.turningFrontMesh, rig.turningBackMesh, rig.turningEdgeMesh].filter(Boolean);
   turnMeshes.forEach(mesh => {
     const w = mesh.morphTargetInfluences;
-    for (let i = 0; i < TURN_STAGE_COUNT; i++) w[i] = 0;
-    // seg === 0 blends Basis (Turn_00) -> morph[0] (Turn_17)
-    // seg > 0 blends morph[seg-1] -> morph[seg]
-    if (seg === 0) {
-      w[0] = alpha;
-    } else {
-      w[seg - 1] = 1 - alpha;
-      w[seg] = alpha;
-    }
+    for (let i = 0; i < TURN_STAGE_COUNT; i++) w[i] = weights[i];
   });
 
   // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
   // (紙が離れる・降りる間になめらかに切り替わる厚みで合わせる)
-  const dims = getBookDims();
-  // 束の厚みは、紙が離れた瞬間(右)・降りた瞬間(左)に一度に変わるが、めくる紙の姿勢は、離れる間・降りる間になめらかに切り替える
-  const { leafLeftT: leftT, leafRightT: rightT } = getStackThicknesses(dims, { base: flipAnim.turnBase, p: clamped });
-  const slopeMid = getStackSlope(dims.halfT, dims);
-  const slopeRight = getStackSlope(rightT, dims);
-  const slopeLeft = getStackSlope(leftT, dims);
-  rig.turningPageGroup.rotation.z = (slopeRight - slopeMid) * (1 - clamped) - (slopeLeft - slopeMid) * clamped;
-
+  // 束の厚みは、紙が離れた瞬間(右)・降りた瞬間(左)に一度に変わるが、めくる紙の姿勢は、離れる間・降りる間になめらかに切り替える。
   // 紙の長さは左右の束の一番上の紙の長さに合わせ、めくりの間は滑らかに変える(形はそのまま拡縮するだけなので、どちらの端でも束の紙とぴったり重なる)
-  const lengthRight = getStackLength(rightT, dims);
-  const lengthLeft = getStackLength(leftT, dims);
-  const scale = ((1 - clamped) * lengthRight + clamped * lengthLeft) / dims.pageW;
+  const { rotation, scale } = getLeafPose(getBookDims(), { base: flipAnim.turnBase, p: clamped });
+  rig.turningPageGroup.rotation.z = rotation;
   rig.turningPageGroup.scale.set(scale, scale, 1);
 }
 

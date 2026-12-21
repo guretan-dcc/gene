@@ -1,4 +1,5 @@
 // 長さが変わらないページの曲線
+import { TURN_STAGE_COUNT } from '../config.js';
 import { getStackSlope } from './dimensions.js';
 import { archAmp } from './stack.js';
 
@@ -43,6 +44,27 @@ export function sampleTurnPageCurve(segX, p, dims) {
     pts[i + 1] = { x, y, theta: evalTheta((i + 1) / segX) };
   }
   return pts;
+}
+
+/**
+ * めくる紙の進み p(0〜1)から、シェイプキー(Turn_17 … Turn_100)の重みを決める。
+ * 基準の形(Turn_00)とシェイプキーの間を、隣り合う2つの形の間で混ぜる(画面の紙も、見出しタブの位置も、この重みで決める)。
+ * 重みは out(長さ TURN_STAGE_COUNT。省略すると新しく作る)に書いて返す。
+ */
+export function turnStageWeights(p, out = new Array(TURN_STAGE_COUNT).fill(0)) {
+  out.fill(0);
+  const clamped = Math.max(0, Math.min(1, p));
+  const scaled = clamped * TURN_STAGE_COUNT;
+  const seg = Math.min(TURN_STAGE_COUNT - 1, Math.floor(scaled));
+  const alpha = scaled - seg;
+  // seg === 0 は、基準の形 (Turn_00) から morph[0] (Turn_17) へ。seg > 0 は morph[seg - 1] から morph[seg] へ
+  if (seg === 0) {
+    out[0] = alpha;
+  } else {
+    out[seg - 1] = 1 - alpha;
+    out[seg] = alpha;
+  }
+  return out;
 }
 
 /**

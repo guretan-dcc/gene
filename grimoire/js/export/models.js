@@ -171,8 +171,9 @@ export function exportGLB() {
     applyTurningShapeKeys(0);
   }
 
-  // 表示していない側の見出しタブは含めない
-  const hiddenTabs = rig.tabMeshes.flatMap(pair => [pair.left, pair.right])
+  // 表示していない側の見出しタブ(めくる紙といっしょに動かす3つめを含む)は含めない
+  const hiddenTabs = rig.tabMeshes.flatMap(pair => [pair.left, pair.right, pair.turn])
+    .filter(Boolean)
     .filter(tab => !tab.visible)
     .map(tab => ({ tab, parent: tab.parent }));
   hiddenTabs.forEach(({ tab, parent }) => parent.remove(tab));

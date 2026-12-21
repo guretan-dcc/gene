@@ -15,6 +15,7 @@ export const rig = {
   // 画面用に綴じ目を一体にしたメッシュ(左右の紙面とめくる紙を1つにしたものと、左右の束を1つにしたもの)。GLB には入れない(book/seam.js)
   pageSurfaceMesh: undefined,
   pageStackMesh: undefined,
+  // 見出しタブ。1つにつき { left: 左の束に付ける, right: 右の束に付ける, turn: 空中のめくる紙といっしょに動かす } の3つ(1つだけ表示する)
   tabMeshes: [],
   turningPageGroup: undefined,
   turningFrontMesh: undefined,

@@ -265,7 +265,12 @@ export function buildBook() {
         pivot.add(tab);
         return tab;
       });
-      rig.tabMeshes.push({ left, right });
+      // めくっている紙が空中にある間は、紙といっしょに動かす3つめ(位置は背表紙の座標系。book/tab-ride.js)
+      const turn = new THREE.Mesh(geometry, material);
+      turn.name = `IndexTab_${i + 1}_Turning`;
+      turn.visible = false;
+      rig.spineRig.add(turn);
+      rig.tabMeshes.push({ left, right, turn });
     });
   }
 
