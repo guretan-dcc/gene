@@ -48,9 +48,11 @@ export function applyPageStack(dims, open) {
 
   // めくる紙の根元は、左右の束の一番上の紙の根元(綴じ目で重なる点)=谷に差し込む。
   // 紙が空中にある間は、左右の根元の間に紙1枚ぶんのすき間があくので、その真ん中に紙を立てる。
+  // 位置は束の厚み(紙が離れた瞬間・降りた瞬間に一度に変わる)ではなく、なめらかに変わる leafLeftT / leafRightT で決める。
+  // 一度に変わる厚みで決めると、離れた瞬間・降りた瞬間に紙が横へずれて、下の見出しタブの見える長さが変わってしまう。
   // (画面に出す紙面のメッシュが、めくる紙の位置から形を作るので、先に位置を決める)
   if (rig.turningPageGroup) {
-    const valley = valleyPoint(dims, open, leftT, rightT);
+    const valley = valleyPoint(dims, open, stack.leafLeftT, stack.leafRightT);
     rig.turningPageGroup.position.set(valley.x, valley.y, 0);
   }
 

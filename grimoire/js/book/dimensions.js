@@ -8,7 +8,7 @@ import { state } from '../state.js';
 //   1(紙が左の束に降りた瞬間)    左の束は、そのときに紙1枚ぶん厚くなる(降りる間は少しずつ厚くしない)。
 //                              逆向きにめくるときは、同じ瞬間に、左の束が薄くなり、右の束が厚くなる。
 //   その間(0 < p < 1)             左右の束の厚みは動かない(紙1枚ぶんが空中にある)
-//   めくる紙の姿勢(傾き・長さ)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
+//   めくる紙の姿勢(位置・傾き・長さ)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
 //   束の厚みとは別に、なめらかに切り替える(leafLeftT / leafRightT)
 export const TURN_LIFT_END = 0.22;
 export const TURN_LAND_START = 0.78;
@@ -86,7 +86,7 @@ export function getBookDims() {
  *   ratio       最初の見開きを 0、最後の見開きを 1 とした、左の束の厚みの割合(書き出しのシェイプキーに使う)
  *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(めくっている最中は、紙が降りた瞬間に1つ増える)
  *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙。紙が離れた瞬間に1つ増える)
- *   leafLeftT / leafRightT  めくる紙の姿勢(傾き・長さ)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
+ *   leafLeftT / leafRightT  めくる紙の姿勢(位置・傾き・長さ)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
  *   sideCount   見出しタブを左右のどちらの束に付けるかの境目(その見開き番号以下は左)。めくっている最中は、紙が離れるまでは右、降りたあとは左
  *               (空中にある間のめくる紙のタブは、紙といっしょに動かす。book/tab-ride.js)
  *   turnBase    めくっている紙の番号(めくっていないときは null)
@@ -140,6 +140,7 @@ export function getStackThicknesses(dims, turn = null) {
  * 開き切ったとき、p=0 では右の束の一番上の紙の根元の傾き、p=1 では左の束の一番上の紙の根元の傾きに合わせ、
  * 紙の長さは左右の束の一番上の紙の長さに合わせる(形はそのまま拡縮するだけなので、どちらの端でも束の紙とぴったり重なる)。
  * 束の厚みは紙が離れた瞬間・降りた瞬間に一度に変わるが、紙の姿勢は、離れる間・降りる間になめらかに切り替える(leafLeftT / leafRightT)。
+ * 紙の位置(谷)も同じ厚みで決める(animation/pose.js)。
  */
 export function getLeafPose(dims, turn) {
   const p = Math.max(0, Math.min(1, turn.p));

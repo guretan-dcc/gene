@@ -69,8 +69,9 @@ function leafTip(leaf, p) {
 // めくる紙のグループの位置・回転・拡大(pose.js が決めるものと同じ)で、背表紙の座標系に直した、紙に付けたときのタブの姿勢。
 // タブの中心は、紙の小口から、紙の向きへ、タブの半分(根元の差し込みを引いた長さ)だけ出した所(タブの大きさは拡縮しない)
 function onLeaf(dims, open, leaf, turn) {
-  const { leftT, rightT } = getStackThicknesses(dims, turn);
-  const valley = valleyPoint(dims, open, leftT, rightT);
+  // 紙の置き方は pose.js と同じ(位置も、なめらかに変わる厚みで決める)
+  const { leafLeftT, leafRightT } = getStackThicknesses(dims, turn);
+  const valley = valleyPoint(dims, open, leafLeftT, leafRightT);
   const { rotation, scale } = getLeafPose(dims, turn);
   const tip = leafTip(leaf, turn.p);
   const cos = Math.cos(rotation);
