@@ -10,8 +10,11 @@ import { state } from '../state.js';
 //   その間(0 < p < 1)             左右の束の厚みは動かない(紙1枚ぶんが空中にある)
 //   めくる紙の姿勢(位置・傾き・長さ)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
 //   束の厚みとは別に、なめらかに切り替える(leafLeftT / leafRightT)
+//   めくる紙の根元の厚みは、束に載っている 0 と 1 では無し(静止しているときと同じく、綴じ目は1点)で、
+//   離れ始め・降り終わりの TURN_ROOT_OPEN の間に、元の厚みまで開く・閉じる(rootWeight)
 export const TURN_LIFT_END = 0.22;
 export const TURN_LAND_START = 0.78;
+export const TURN_ROOT_OPEN = 0.1;
 
 export function smooth01(from, to, x) {
   const k = Math.max(0, Math.min(1, (x - from) / (to - from)));
@@ -102,6 +105,7 @@ export function getStackThicknesses(dims, turn = null) {
   let rightCount;
   let sideCount;
   let turnBase = null;
+  let rootWeight = 0; // めくる紙の根元の厚みの割合(0: 綴じ目の1点にまとめる 〜 1: 元の厚み)
   if (turn) {
     const base = Math.max(0, Math.min(maxIdx - 1, Math.round(turn.base)));
     const lift = smooth01(0, TURN_LIFT_END, turn.p);
@@ -120,6 +124,7 @@ export function getStackThicknesses(dims, turn = null) {
     // めくる紙のタブは、紙が右の束に載っている間は右、左の束に降りたあとは左(空中では紙といっしょに動く)
     sideCount = base + landed;
     turnBase = base;
+    rootWeight = smooth01(0, TURN_ROOT_OPEN, turn.p) * smooth01(0, TURN_ROOT_OPEN, 1 - turn.p);
   } else {
     const visual = Math.max(0, Math.min(maxIdx, state.spreadVisual));
     leftT = dims.minT + (dims.maxT - dims.minT) * (visual / maxIdx);
@@ -132,7 +137,7 @@ export function getStackThicknesses(dims, turn = null) {
   }
   const span = dims.maxT - dims.minT;
   const ratio = span > 1e-9 ? Math.max(0, Math.min(1, (leftT - dims.minT) / span)) : Math.max(0, Math.min(1, state.spreadVisual / maxIdx));
-  return { ratio, leftT, rightT, leafLeftT, leafRightT, seamY: dims.seamY, leftCount, rightCount, sideCount, turnBase };
+  return { ratio, leftT, rightT, leafLeftT, leafRightT, rootWeight, seamY: dims.seamY, leftCount, rightCount, sideCount, turnBase };
 }
 
 /**
