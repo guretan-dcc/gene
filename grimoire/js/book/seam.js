@@ -18,9 +18,10 @@ const BOTTOM_V = 1e-6;
 const PULL_U = 1 / STACK_SEGMENTS;
 // BoxGeometry の面の順(+X, -X, +Y, -Y, +Z, -Z)のうち、上面と底面(紙の色)
 const TOP_BOTTOM_FACES = new Set([2, 3]);
-// 画面の束は、上端を紙面(PAGE_SURFACE_LIFT だけ浮いている)のすぐ下まで持ち上げる。
-// 紙面と束の上面の間に隙間があると、低い角度から小口を見たとき、薄い紙が束の上に乗っているように見えてしまう。
-// 紙面のすぐ下(0.0005)まで上げて、隙間を見えなくする。上面は紙面の下に隠れるので、重なって見えることはない
+// 画面の束は、上端を紙面(PAGE_SURFACE_LIFT だけ浮いている)の高さまで持ち上げる。
+// 紙面と束の間に隙間があると、低い角度から小口を見たとき、薄い紙が束の上に乗っているように見えてしまう。
+// 上面は、紙面と重なって点滅しないように、紙面のすぐ下(0.0005)に置く。
+// 側面の上の縁は紙面とぴったり同じ高さにする。0.0005 でも空いていると、そこから上面の明るい色がのぞいて、点線に見える
 const STACK_TOP_RAISE = PAGE_SURFACE_LIFT - 0.0005;
 // 現在の持ち上げ量。OBJ の書き出しの間だけ 0 にして、束の高さを書き出し用のまま(これまでどおり)にする(export/models.js)
 export const seamOptions = { stackTopRaise: STACK_TOP_RAISE, defaultStackTopRaise: STACK_TOP_RAISE };
@@ -63,8 +64,11 @@ function restSeamPoint(dims, open, leftT, rightT, lift) {
  * めくる紙が空中にある間は、左右の根元を、めくる紙の根元の角に合わせて動かす(shift: 根元の動かす量)。
  * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、紙面の最初の分割の終わり(u = PULL_U)で 0、
  * 束の中では下の紙ほど小さく、一番下の紙は動かさない。紙面と束の一番上の紙は同じだけ動かすので、浮かせた高さは変わらない。
+ *
+ * raise: 上ほど大きく持ち上げる量(一番下は動かさない)。
+ * rim: 側面の上の縁の頂点の印(添字は offset を足した番号)。持ち上げる間は、raise ではなく紙面の高さまで持ち上げる。
  */
-function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift, raise = 0) {
+function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift, raise = 0, rim = null) {
   const fold = foldAngle(dims, open);
   const cos = Math.cos(fold);
   const s = dir * Math.sin(fold);
@@ -72,7 +76,8 @@ function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift, raise 
   const pivotX = dir * dims.gutter; // 表紙の軸(背表紙の端)
   for (let i = 0; i < stack.u.length; i++) {
     const p = stackPoint(profile, dir, stack.u[i], stack.v[i]);
-    const y = p.y + stack.lift + raise * stack.v[i]; // raise: 上ほど大きく持ち上げる(一番下は動かさない)
+    const up = raise && rim && rim[offset + i] ? PAGE_SURFACE_LIFT : raise * stack.v[i];
+    const y = p.y + stack.lift + up;
     const k = (offset + i) * 3;
     const weight = stack.u[i] < PULL_U ? stack.v[i] * (1 - stack.u[i] / PULL_U) : 0;
     pos[k] = pivotX + p.x * cos - y * s + shift.x * weight;
@@ -295,12 +300,18 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
 
   // 材質ごとの三角形の列(左の側面 / 左の上面と底面 / 右の側面 / 右の上面と底面 / 仕切り)
   const lists = [[], [], [], [], []];
+  const rim = new Uint8Array(total); // 側面の上の縁の頂点の印(面ごとに頂点が分かれているので、上面の頂点は含まない)
   [leftGeo, rightGeo].forEach((block, side) => {
     const offset = side ? nL : 0;
+    const stack = side ? right : left;
     const index = block.index.array;
     block.groups.forEach(group => {
-      const list = lists[side * 2 + (TOP_BOTTOM_FACES.has(group.materialIndex) ? 1 : 0)];
-      for (let i = group.start; i < group.start + group.count; i++) list.push(index[i] + offset);
+      const cap = TOP_BOTTOM_FACES.has(group.materialIndex);
+      const list = lists[side * 2 + (cap ? 1 : 0)];
+      for (let i = group.start; i < group.start + group.count; i++) {
+        list.push(index[i] + offset);
+        if (!cap && stack.v[index[i]] >= TOP_V) rim[index[i] + offset] = 1;
+      }
     });
   });
   if (hasBaffle) {
@@ -317,7 +328,7 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   });
   geo.setIndex(index);
 
-  geo.userData.stackSeam = { left, right, nL, topRoots, bottomLeft, bottomRight, baffle: hasBaffle ? baffle : -1 };
+  geo.userData.stackSeam = { left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle: hasBaffle ? baffle : -1 };
   // OBJ 書き出しで、左右の束を、これまでどおり別々のオブジェクト名で書くための名前(材質の番号ごと)。
   // 仕切りは画面にだけ置くものなので、名前を付けず、書き出さない
   geo.userData.groupNames = ['LeftPageStack', 'LeftPageStack', 'RightPageStack', 'RightPageStack', null];
@@ -331,21 +342,22 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
  * 仕切りは、左右の束の一番下の根元(空洞の下の角)と、空洞の上の角(めくる紙の根元の角。ないときは真ん中の谷)を結ぶ四角形。
  */
 export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
-  const { left, right, nL, topRoots, bottomLeft, bottomRight, baffle } = geo.userData.stackSeam;
+  const { left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle } = geo.userData.stackSeam;
   const pos = geo.attributes.position.array;
   const pull = seamPull(dims, open, leftT, rightT);
   const corners = seam && seam.corners;
   // 一番上の紙の根元の行き先。seam がないときは、左右とも真ん中の谷
   const target = [seam && seam.left ? seam.left : [pull.x, pull.y], seam && seam.right ? seam.right : [pull.x, pull.y]];
 
+  const raise = seamOptions.stackTopRaise;
   // 動かさない形に並べて、根元の元の位置から、行き先までの動かす量を求める
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT, seamOptions.stackTopRaise);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT, seamOptions.stackTopRaise);
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT, raise, rim);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT, raise, rim);
   const shift = topRoots.map((list, side) => (list.length
     ? { x: target[side][0] - pos[list[0] * 3], y: target[side][1] - pos[list[0] * 3 + 1] }
     : NO_SHIFT));
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0], seamOptions.stackTopRaise);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1], seamOptions.stackTopRaise);
+  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0], raise, rim);
+  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1], raise, rim);
   topRoots.forEach((list, side) => list.forEach(i => {
     pos[i * 3] = target[side][0];
     pos[i * 3 + 1] = target[side][1];
