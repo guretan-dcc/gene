@@ -220,22 +220,12 @@
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
-              <label for="ctrl-slant" class="text-xs text-neutral-600">小口の傾き</label>
-              <span id="val-slant" class="text-[11px] text-neutral-500 tabular-nums">12°</span>
-            </div>
-            <input id="ctrl-slant" type="range" min="0" max="45" step="1" value="12"
-              class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">開き切ったときの、小口(紙の束の端の面)の傾き。閉じているときは垂直で、開くにつれてここまで傾く。大きさは変わらない</p>
-          </div>
-
-          <div class="space-y-1">
-            <div class="flex justify-between items-center">
               <label for="ctrl-fan" class="text-xs text-neutral-600">綴じ目の位置</label>
               <span id="val-fan" class="text-[11px] text-neutral-500 tabular-nums">0.50</span>
             </div>
             <input id="ctrl-fan" type="range" min="0" max="1" step="0.05" value="0.50"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">開いたときの綴じ目の位置。0: 左右の厚みの差の分だけ薄い側へずれる / 1: 常に中央。どちらでも小口の位置はめくっても動かず、綴じ目がずれた分だけ薄い側の紙が短くなる</p>
+            <p class="text-[10px] leading-snug text-neutral-400">開いたときの綴じ目の位置。0: 左右の厚みの差の分だけ薄い側へずれる / 1: 常に中央。どちらでも紙の長さは変わらず、小口の下端はめくっても動かない</p>
           </div>
 
           <div class="space-y-1">
@@ -255,17 +245,17 @@
             </div>
             <input id="ctrl-hollow-len" type="range" min="0" max="90" step="1" value="65"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">一番下の紙が綴じ目の近くで表紙から持ち上がる弧の長さ(綴じ目から小口までの距離に対する割合)。0 で弧なし。上げるほど、弧が小口の近くまで続く</p>
+            <p class="text-[10px] leading-snug text-neutral-400">一番下の紙が綴じ目の角で立ち上がってから、弧を描いて表紙に着くまでの長さ(紙の長さに対する割合)。0 で弧なし。上の紙も同じ形をたどる</p>
           </div>
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
-              <label for="ctrl-hollow-angle" class="text-xs text-neutral-600">底面の弧の角度</label>
-              <span id="val-hollow-angle" class="text-[11px] text-neutral-500 tabular-nums">65%</span>
+              <label for="ctrl-hollow-angle" class="text-xs text-neutral-600">綴じ目の立ち上がり</label>
+              <span id="val-hollow-angle" class="text-[11px] text-neutral-500 tabular-nums">62%</span>
             </div>
-            <input id="ctrl-hollow-angle" type="range" min="0" max="150" step="1" value="65"
+            <input id="ctrl-hollow-angle" type="range" min="0" max="100" step="1" value="62"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">弧の立ち上がりの角度。100% は一番上の紙の根元と同じ角度で、下げるほどなだらかになる。0 で弧なし。紙の角度が浅いとき(閉じかけ・薄い束)は自然に低くなる</p>
+            <p class="text-[10px] leading-snug text-neutral-400">開き切ったときに、紙が綴じ目から立ち上がる角度。100% は綴じ目の面に直角(どこも同じ厚み)で、下げるほどなだらかになり、綴じ目の近くが細くなる。小口の傾きはこの形から決まる。閉じると 0 になる</p>
           </div>
 
           <div class="space-y-1">

@@ -1,7 +1,8 @@
 // シェイプキー(MorphTarget)付きのメッシュ
 import { TURN_STAGE_COUNT } from '../config.js';
 import { sampleTurnPageCurve, evalCurveAt } from './curves.js';
-import { applyStackShape, buildStackKeys } from './stack.js';
+import { smooth01 } from './dimensions.js';
+import { applyStackShape, buildStackKeys, segmentU, stackEdgePoint } from './stack.js';
 
 // 束の紙面は、束の一番上の紙からこれだけ浮かせる(束の本体の上面と重ならないように)
 export const PAGE_SURFACE_LIFT = 0.004;
@@ -22,15 +23,16 @@ export function computeMorphNormals(baseGeo, targetPosArray) {
 /**
  * 束の頂点ごとの (u, v, z) を覚えさせ、閉じた薄い形にして、書き出し用のシェイプキーを付ける。
  * 画面の形は stack.js の applyStackShape が開き具合ごとに作る(キーでは途中の形を正確に作れないため)。
+ * uOf は segX 等分の位置を返し、実際の位置は segmentU で根元の側を細かくする。
  */
-function setupStackGeometry(geo, dims, isLeft, uOf, vOf, lift) {
+function setupStackGeometry(geo, dims, isLeft, segX, uOf, vOf, lift) {
   const base = geo.attributes.position;
   const count = base.count;
   const u = new Float32Array(count);
   const v = new Float32Array(count);
   const z = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    u[i] = uOf(base.array[i * 3]);
+    u[i] = segmentU(Math.round(uOf(base.array[i * 3]) * segX), segX);
     v[i] = vOf(base.array[i * 3 + 1]);
     z[i] = base.array[i * 3 + 2];
   }
@@ -57,7 +59,7 @@ export function buildPageBlockGeometryWithMorphs(dims, isLeft, segX) {
   const geo = new THREE.BoxGeometry(dims.pageW, 1, dims.pageH, segX, 4, 1);
   const uOf = bx => (isLeft ? (dims.pageW * 0.5 - bx) / dims.pageW : (bx + dims.pageW * 0.5) / dims.pageW);
   const vOf = by => Math.max(0, Math.min(1, by + 0.5));
-  setupStackGeometry(geo, dims, isLeft, uOf, vOf, 0);
+  setupStackGeometry(geo, dims, isLeft, segX, uOf, vOf, 0);
   return geo;
 }
 
@@ -68,7 +70,11 @@ export function buildPageSurfaceGeometryWithMorphs(dims, isLeft, segX) {
   const geo = new THREE.PlaneGeometry(dims.pageW, dims.pageH, segX, 1);
   geo.rotateX(-Math.PI / 2);
   const uOf = bx => (isLeft ? (dims.pageW * 0.5 - bx) / dims.pageW : (bx + dims.pageW * 0.5) / dims.pageW);
-  setupStackGeometry(geo, dims, isLeft, uOf, () => 1, PAGE_SURFACE_LIFT);
+  setupStackGeometry(geo, dims, isLeft, segX, uOf, () => 1, PAGE_SURFACE_LIFT);
+  // ページの絵が伸び縮みしないよう、絵の横の位置も紙の上の位置に合わせる(左ページは根元が右端)
+  const { u } = geo.userData.stack;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, isLeft ? 1 - u[i] : u[i]);
   return geo;
 }
 
@@ -96,6 +102,13 @@ export function turnSlabThickness(dims) {
   return Math.max(dims.pageThick || 0, TURN_FACE_GAP);
 }
 
+// 束の小口は斜めなので、紙1枚の厚みのあいだに端がずれる長さ(束の厚みが中央で開き切ったとき)
+function turnEdgeSlant(dims) {
+  const h = Math.min(dims.pageThick || 0, dims.halfT);
+  const below = stackEdgePoint(dims, 1, dims.halfT, 1 - h / dims.halfT);
+  return below.x - stackEdgePoint(dims, 1, dims.halfT, 1).x;
+}
+
 /**
  * めくる紙の、表(front)または裏(back)の面の上の1点(めくる紙の座標系)。
  * 基準の曲線 ref は、紙が右の束に載っているとき(p=0)は表の面、左の束に載っているとき(p=1)は裏の面が、束の一番上の紙に重なる。
@@ -107,15 +120,20 @@ export function turnSlabThickness(dims) {
  * p=1 では上を向く裏の面が、厚みの増えた左の束の紙面のすぐ上(法線の向きで -L)に来て、紙の本体は束の中、になる。
  * どちらの端でも、めくる紙は束の紙面と同じ高さに載るので、めくり始め・終わりで紙が浮いたり沈んだりしない。
  *
+ * 束に載っているときは、下になる面(p=0 の裏、p=1 の表)の端を、束の小口の斜め(slant)の分だけ外へ出して、
+ * 束の一番上の紙1枚と同じ斜め切りの端にする。めくりの真ん中では、端はまっすぐ切った形になる(紙の長さは増やさない)。
+ *
  * 根元(綴じ目)は、めくる紙の座標の原点(谷)に差し込む。紙の下側は谷より下へ出さない(TURN_ROOT_FLOOR)。
  */
-function slabPoint(curvePts, u, z, side, p, thick) {
+function slabPoint(curvePts, u, z, side, p, thick, slant) {
   const pt = evalCurveAt(curvePts, u);
-  const nx = -Math.sin(pt.theta);
-  const ny = Math.cos(pt.theta);
+  const tx = Math.cos(pt.theta);
+  const ty = Math.sin(pt.theta);
   const front = TURN_REST_LIFT + (thick - 2 * TURN_REST_LIFT) * p;
   const offset = side === 'front' ? front : front - thick;
-  return [pt.x + nx * offset, Math.max(TURN_ROOT_FLOOR, pt.y + ny * offset), z];
+  const under = side === 'front' ? smooth01(0.5, 1, p) : 1 - smooth01(0, 0.5, p);
+  const along = slant * under * u * u;
+  return [pt.x - ty * offset + tx * along, Math.max(TURN_ROOT_FLOOR, pt.y + tx * offset + ty * along), z];
 }
 
 // 位置の配列(各段階 p ごと)から、シェイプキー付きのジオメトリにする
@@ -152,13 +170,6 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
   geo.rotateX(-Math.PI / 2);
 
   if (isBack) {
-    // Flip U directly in geometry UV (no repeat.x = -1 shader/GLB issues)
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setX(i, 1 - uv.getX(i));
-    }
-    uv.needsUpdate = true;
-
     // Reverse triangle winding so Back face uses standard FrontSide culling & outward normals
     const idx = geo.index;
     for (let i = 0; i < idx.count; i += 3) {
@@ -173,16 +184,23 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
   const baseSrc = Float32Array.from(geo.attributes.position.array);
   const count = geo.attributes.position.count;
   const thick = turnSlabThickness(dims);
+  const slant = turnEdgeSlant(dims);
 
-  // 頂点ごとの、根元(0)〜小口(1)の位置。画面用のメッシュ(book/seam.js)が、根元の頂点を見つけるのに使う
+  // 頂点ごとの、根元(0)〜小口(1)の位置。画面用のメッシュ(book/seam.js)が、根元の頂点を見つけるのに使う。
+  // 絵の横の位置もこれに合わせる(裏は左右反転。no repeat.x = -1 shader/GLB issues)
   const u = new Float32Array(count);
-  for (let i = 0; i < count; i++) u[i] = (baseSrc[i * 3] + dims.pageW * 0.5) / dims.pageW;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < count; i++) {
+    u[i] = segmentU(Math.round((baseSrc[i * 3] / dims.pageW + 0.5) * segX), segX);
+    uv.setX(i, isBack ? 1 - u[i] : u[i]);
+  }
+  uv.needsUpdate = true;
 
   const makeStagePositions = p => {
     const curvePts = sampleTurnPageCurve(segX, p, dims);
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      arr.set(slabPoint(curvePts, u[i], baseSrc[i * 3 + 2], isBack ? 'back' : 'front', p, thick), i * 3);
+      arr.set(slabPoint(curvePts, u[i], baseSrc[i * 3 + 2], isBack ? 'back' : 'front', p, thick, slant), i * 3);
     }
     return arr;
   };
@@ -201,6 +219,7 @@ export function buildTurningPageGeometryWithMorphs(dims, isBack, segX) {
 export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
   const half = turnPageHeight(dims) * 0.5;
   const thick = turnSlabThickness(dims);
+  const slant = turnEdgeSlant(dims);
   const verts = []; // { u, z, side }
   const uvs = [];
   const index = [];
@@ -215,7 +234,7 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
   for (const sign of [1, -1]) {
     const rows = [];
     for (let i = 0; i <= segX; i++) {
-      const u = i / segX;
+      const u = segmentU(i, segX);
       rows.push([add(u, sign * half, 'front', u), add(u, sign * half, 'back', u)]);
     }
     for (let i = 0; i < segX; i++) {
@@ -237,7 +256,7 @@ export function buildTurningEdgeGeometryWithMorphs(dims, segX) {
   const makeStagePositions = p => {
     const curvePts = sampleTurnPageCurve(segX, p, dims);
     const arr = new Float32Array(count * 3);
-    verts.forEach((v, i) => arr.set(slabPoint(curvePts, v.u, v.z, v.side, p, thick), i * 3));
+    verts.forEach((v, i) => arr.set(slabPoint(curvePts, v.u, v.z, v.side, p, thick, slant), i * 3));
     return arr;
   };
 

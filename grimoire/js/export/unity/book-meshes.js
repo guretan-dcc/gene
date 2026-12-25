@@ -1,13 +1,12 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { stackPoint, stackProfile } from '../../book/stack.js';
+import { segmentU, stackPoint, stackProfile } from '../../book/stack.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
-const SEGMENTS = 10;
-// 束の側面は、底面の綴じ目側の小さな弧が滑らかになるよう細かく分ける
-const BODY_SEGMENTS = SEGMENTS * 4;
+// 紙面と束の側面の長さ方向の分割数(弧のある根元の側ほど細かい。紙面と束の上の縁がずれないよう、同じ分割にする)
+const SEGMENTS = 24;
 const PAGE_LIFT = 0.004;
 
 const flat = (atlas, name) => () => atlas.uv(name);
@@ -75,9 +74,9 @@ function openBody(atlas, dims) {
       return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
     };
     for (const z of [-pageH / 2, pageH / 2]) {
-      for (let i = 0; i < BODY_SEGMENTS; i++) {
-        const u0 = i / BODY_SEGMENTS;
-        const u1 = (i + 1) / BODY_SEGMENTS;
+      for (let i = 0; i < SEGMENTS; i++) {
+        const u0 = segmentU(i, SEGMENTS);
+        const u1 = segmentU(i + 1, SEGMENTS);
         const [b0x, b0y] = at(u0, 0);
         const [b1x, b1y] = at(u1, 0);
         const [t0x, t0y] = at(u0, 1);
@@ -90,7 +89,7 @@ function openBody(atlas, dims) {
         );
       }
     }
-    // 小口(表紙に垂直な面)
+    // 小口(紙の端がそろう斜めの面)
     const [bx, by] = at(1, 0);
     const [tx, ty] = at(1, 1);
     mesh.quad(
@@ -137,11 +136,13 @@ function openSpread(atlas, dims, index) {
       return { ox: dir * p.x, x: dir * g + p.x, y: ct + p.y + PAGE_LIFT };
     };
     for (let i = 0; i < SEGMENTS; i++) {
-      const a = top(i / SEGMENTS);
-      const b = top((i + 1) / SEGMENTS);
+      const u0 = segmentU(i, SEGMENTS);
+      const u1 = segmentU(i + 1, SEGMENTS);
+      const a = top(u0);
+      const b = top(u1);
       // 絵の左右: 左ページは外側が左端、右ページはとじ目が左端
-      const ua = dir < 0 ? 1 - i / SEGMENTS : i / SEGMENTS;
-      const ub = dir < 0 ? 1 - (i + 1) / SEGMENTS : (i + 1) / SEGMENTS;
+      const ua = dir < 0 ? 1 - u0 : u0;
+      const ub = dir < 0 ? 1 - u1 : u1;
       if (i === 0) rootVertices.push(mesh.vertexCount, mesh.vertexCount + 3);
       mesh.quad(
         [[a.x, a.y, -pageH / 2], [b.x, b.y, -pageH / 2], [b.x, b.y, pageH / 2], [a.x, a.y, pageH / 2]],

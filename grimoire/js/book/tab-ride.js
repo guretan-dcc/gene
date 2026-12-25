@@ -9,9 +9,9 @@
 // だから、めくり始め・めくり終わりでタブは飛ばず、真ん中では紙の小口にぴったり付く。
 // 位置は背表紙の座標系(本の骨組み spineRig の中)で返す
 import { foldAngle, valleyPoint } from './stack.js';
-import { getStackThicknesses, getLeafPose, smooth01 } from './dimensions.js';
+import { getStackThicknesses, smooth01 } from './dimensions.js';
 import { getTabPlacement, TAB_SIZE, TAB_INSET } from './edge.js';
-import { turnStageWeights } from './curves.js';
+import { leafShapeOffset, turnStageWeights } from './curves.js';
 
 // 紙が束から離れた直後・降りる直前の姿勢を求めるための、端からのわずかな進み。
 // (p が 0 より大きければ右の束は紙1枚ぶん薄く、1 より小さければ左の束はまだ厚くなっていない)
@@ -52,36 +52,34 @@ function blendXY(geo, i, weights) {
   return [x, y];
 }
 
-// めくる紙の座標系での、紙の小口(表の面と裏の面の真ん中の点)と、そこでの紙の向き
-function leafTip(leaf, p) {
+// めくる紙の座標系(根元が原点)での、紙の小口(表の面と裏の面の真ん中の点)と、そこでの紙の向き。
+// shapeOffset は、束の厚みによる紙の形の差(book/seam.js と同じ)
+function leafTip(leaf, p, shapeOffset) {
   const weights = turnStageWeights(p);
   const { tip, prev } = tipIndices(leaf.front);
   const middle = i => {
     const front = blendXY(leaf.front, i, weights);
     const back = blendXY(leaf.back, i, weights);
-    return [(front[0] + back[0]) * 0.5, (front[1] + back[1]) * 0.5];
+    const [dx, dy] = shapeOffset(leaf.front.userData.turn.u[i]);
+    return [(front[0] + back[0]) * 0.5 + dx, (front[1] + back[1]) * 0.5 + dy];
   };
   const a = middle(prev);
   const b = middle(tip);
   return { x: b[0], y: b[1], angle: Math.atan2(b[1] - a[1], b[0] - a[0]) };
 }
 
-// めくる紙のグループの位置・回転・拡大(pose.js が決めるものと同じ)で、背表紙の座標系に直した、紙に付けたときのタブの姿勢。
-// タブの中心は、紙の小口から、紙の向きへ、タブの半分(根元の差し込みを引いた長さ)だけ出した所(タブの大きさは拡縮しない)
+// めくる紙の置き場所(pose.js が決めるものと同じ)で、背表紙の座標系に直した、紙に付けたときのタブの姿勢。
+// タブの中心は、紙の小口から、紙の向きへ、タブの半分(根元の差し込みを引いた長さ)だけ出した所
 function onLeaf(dims, open, leaf, turn) {
-  // 紙の置き方は pose.js と同じ(位置も、なめらかに変わる厚みで決める)
+  // 紙の置き方は pose.js と同じ(位置も形も、なめらかに変わる厚みで決める)
   const { leafLeftT, leafRightT } = getStackThicknesses(dims, turn);
   const valley = valleyPoint(dims, open, leafLeftT, leafRightT);
-  const { rotation, scale } = getLeafPose(dims, turn);
-  const tip = leafTip(leaf, turn.p);
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  const angle = rotation + tip.angle;
+  const tip = leafTip(leaf, turn.p, leafShapeOffset(dims, open, leafLeftT, leafRightT, turn.p));
   const reach = TAB_SIZE.w * 0.5 - TAB_INSET;
   return {
-    x: valley.x + scale * (tip.x * cos - tip.y * sin) + Math.cos(angle) * reach,
-    y: valley.y + scale * (tip.x * sin + tip.y * cos) + Math.sin(angle) * reach,
-    angle
+    x: valley.x + tip.x + Math.cos(tip.angle) * reach,
+    y: valley.y + tip.y + Math.sin(tip.angle) * reach,
+    angle: tip.angle
   };
 }
 

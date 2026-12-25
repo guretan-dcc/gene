@@ -1,7 +1,7 @@
 // 開閉とシェイプキーの反映
 import { TURN_STAGE_COUNT } from '../config.js';
 import { state, flipAnim } from '../state.js';
-import { getBookDims, getStackThicknesses, getLeafPose } from '../book/dimensions.js';
+import { getBookDims, getStackThicknesses } from '../book/dimensions.js';
 import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
 import { updatePageSurfaceGeometry, updatePageStackGeometry } from '../book/seam.js';
 import { turnStageWeights } from '../book/curves.js';
@@ -113,28 +113,18 @@ export function getActiveTurnProgress() {
 }
 
 /**
- * Drives the turning page purely via its 6 progressive Shape Keys (Turn_17..Turn_100)
- * plus a spine-pivot tilt that matches both left & right dynamic stack heights seamlessly.
+ * Drives the turning page purely via its 6 progressive Shape Keys (Turn_17..Turn_100).
+ * 紙の置き場所(谷)は applyPageStack、束の厚みによる形の差は画面用のメッシュ(book/seam.js)で決める。
  */
 export function applyTurningShapeKeys(p) {
-  if (!rig.turningFrontMesh || !rig.turningBackMesh || !rig.turningPageGroup) return;
-  const clamped = Math.max(0, Math.min(1, p));
-
+  if (!rig.turningFrontMesh || !rig.turningBackMesh) return;
   // 表の面・裏の面・側面は、同じシェイプキーで一緒に動く(重みの決め方は book/curves.js の turnStageWeights)
-  const weights = turnStageWeights(clamped);
+  const weights = turnStageWeights(Math.max(0, Math.min(1, p)));
   const turnMeshes = [rig.turningFrontMesh, rig.turningBackMesh, rig.turningEdgeMesh].filter(Boolean);
   turnMeshes.forEach(mesh => {
     const w = mesh.morphTargetInfluences;
     for (let i = 0; i < TURN_STAGE_COUNT; i++) w[i] = weights[i];
   });
-
-  // Exact rigid spine tilt so p=0 matches right stack slope and p=1 matches left stack slope
-  // (紙が離れる・降りる間になめらかに切り替わる厚みで合わせる)
-  // 束の厚みは、紙が離れた瞬間(右)・降りた瞬間(左)に一度に変わるが、めくる紙の姿勢は、離れる間・降りる間になめらかに切り替える。
-  // 紙の長さは左右の束の一番上の紙の長さに合わせ、めくりの間は滑らかに変える(形はそのまま拡縮するだけなので、どちらの端でも束の紙とぴったり重なる)
-  const { rotation, scale } = getLeafPose(getBookDims(), { base: flipAnim.turnBase, p: clamped });
-  rig.turningPageGroup.rotation.z = rotation;
-  rig.turningPageGroup.scale.set(scale, scale, 1);
 }
 
 export function updateShapeKeyReadout(open, leftT, rightT, turnP) {

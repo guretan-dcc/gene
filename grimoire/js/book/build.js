@@ -49,9 +49,9 @@ export function buildBook() {
   rig.tabMeshes = [];
 
   const dims = getBookDims();
+  // 紙面と束は同じ分割にする(束の上の面が紙面を突き抜けないように)
   const segX = STACK_SEGMENTS;
-  // 底面の綴じ目側の小さな弧を滑らかにするため、束の本体だけ横の分割を細かくする
-  const blockSegX = STACK_SEGMENTS * 4;
+  const blockSegX = STACK_SEGMENTS;
 
   rig.bookRoot = new THREE.Group();
   rig.bookRoot.name = 'BookRoot';

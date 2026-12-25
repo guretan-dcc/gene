@@ -1,6 +1,5 @@
 // 本の寸法と左右の厚み
 import { STACK_MIN_FRAC } from '../config.js';
-import { stackProfile } from './stack.js';
 import { state } from '../state.js';
 
 // 1枚めくるときの、左右の束の厚みの変わり方(p は 0 = 紙が右の束に載っている 〜 1 = 左の束に載っている)。
@@ -8,7 +7,7 @@ import { state } from '../state.js';
 //   1(紙が左の束に降りた瞬間)    左の束は、そのときに紙1枚ぶん厚くなる(降りる間は少しずつ厚くしない)。
 //                              逆向きにめくるときは、同じ瞬間に、左の束が薄くなり、右の束が厚くなる。
 //   その間(0 < p < 1)             左右の束の厚みは動かない(紙1枚ぶんが空中にある)
-//   めくる紙の姿勢(位置・傾き・長さ)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
+//   めくる紙の姿勢(位置・形)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
 //   束の厚みとは別に、なめらかに切り替える(leafLeftT / leafRightT)
 //   めくる紙の根元は、空中(TURN_ROOT_OPEN 〜 1 - TURN_ROOT_OPEN)では紙そのものの根元にして、束に載る 0 と 1 に近づくほど、
 //   束の一番上の紙1枚ぶんの位置(leafLayer)へ寄せる(点まで細って、束の中へもぐって見えないように)。混ぜる割合が rootWeight。
@@ -64,19 +63,16 @@ export function getBookDims() {
   const closedPageW = pageW;
   const pageH = h - 0.18;
   const fan = Math.max(0, Math.min(1, Number.isFinite(state.pageFan) ? state.pageFan : 0.5));
-  // 開き切ったときの小口の傾き(垂直から何ラジアンか)。閉じているときは垂直で、開くにつれてここまで傾く
-  const slantDeg = Math.max(0, Math.min(45, Number.isFinite(state.edgeSlant) ? state.edgeSlant : 12));
-  const edgeSlant = slantDeg * Math.PI / 180;
   // 開き切ったときに残る、表紙どうしの傾き(度。0 は完全に平らに開く)。背表紙の面から見ると、左右の表紙が半分ずつ持ち上がる
   const tiltDeg = Math.max(0, Math.min(40, Number.isFinite(state.openTilt) ? state.openTilt : 12));
   const restFold = tiltDeg * 0.5 * Math.PI / 180;
-  // 底面の綴じ目側にできる弧(空洞)の長さと立ち上がりの角度。どちらも 0 なら弧は付かない
+  // 底面が表紙に着くまでの弧の長さと、紙が綴じ目から立ち上がる角度(綴じ目の面に直角の向きが 1)。どちらか 0 なら弧は付かない
   const hollowLength = Math.max(0, Math.min(0.9, Number.isFinite(state.hollowLength) ? state.hollowLength : 0.65));
-  const hollowAngle = Math.max(0, Math.min(1.5, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.65));
+  const hollowAngle = Math.max(0, Math.min(1, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.62));
   // めくる紙の根元のしなり(0 は板のまま回る 〜 1 は根元が束の面に沿って寝てから立ち上がる。形は book/curves.js)
   const turnBend = Math.max(0, Math.min(1, Number.isFinite(state.turnBend) ? state.turnBend : 0.6));
   const pageCount = pageThick > 0 ? flips + 2 * baseLeaves : 0;
-  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, edgeSlant, restFold, hollowLength, hollowAngle, turnBend, pageThick, baseLeaves, pageCount };
+  return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, restFold, hollowLength, hollowAngle, turnBend, pageThick, baseLeaves, pageCount };
 }
 
 /**
@@ -90,17 +86,18 @@ export function getBookDims() {
  *   ratio       最初の見開きを 0、最後の見開きを 1 とした、左の束の厚みの割合(書き出しのシェイプキーに使う)
  *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(めくっている最中は、紙が降りた瞬間に1つ増える)
  *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙。紙が離れた瞬間に1つ増える)
- *   leafLeftT / leafRightT  めくる紙の姿勢(位置・傾き・長さ)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
+ *   leafLeftT / leafRightT  めくる紙の姿勢(位置・形)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
  *   sideCount   見出しタブを左右のどちらの束に付けるかの境目(その見開き番号以下は左)。めくっている最中は、紙が離れるまでは右、降りたあとは左
  *               (空中にある間のめくる紙のタブは、紙といっしょに動かす。book/tab-ride.js)
  *   turnBase    めくっている紙の番号(めくっていないときは null)
+ *   turnP       めくりの進み(0 右 〜 1 左。めくっていないときは 0)
  */
 export function getStackThicknesses(dims, turn = null) {
   const maxIdx = Math.max(1, state.spreads.length - 1);
   const h = dims.pageThick;
   let leftT;
   let rightT;
-  let leafLeftT; // めくる紙の姿勢を決めるための左右の束の厚み(紙が降りる・離れる間になめらかに変わる。束の形には使わない)
+  let leafLeftT; // めくる紙の姿勢(位置・形)を決めるための左右の束の厚み(紙が降りる・離れる間になめらかに変わる。束の形には使わない)
   let leafRightT;
   let leftCount;
   let rightCount;
@@ -144,38 +141,5 @@ export function getStackThicknesses(dims, turn = null) {
   }
   const span = dims.maxT - dims.minT;
   const ratio = span > 1e-9 ? Math.max(0, Math.min(1, (leftT - dims.minT) / span)) : Math.max(0, Math.min(1, state.spreadVisual / maxIdx));
-  return { ratio, leftT, rightT, leafLeftT, leafRightT, rootWeight, leafLayer, seamY: dims.seamY, leftCount, rightCount, sideCount, turnBase };
-}
-
-/**
- * めくる紙(グループ)の姿勢のうち、開き具合によらないもの: 回転(傾き)と拡大(長さ)。
- * 開き切ったとき、p=0 では右の束の一番上の紙の根元の傾き、p=1 では左の束の一番上の紙の根元の傾きに合わせ、
- * 紙の長さは左右の束の一番上の紙の長さに合わせる(形はそのまま拡縮するだけなので、どちらの端でも束の紙とぴったり重なる)。
- * 束の厚みは紙が離れた瞬間・降りた瞬間に一度に変わるが、紙の姿勢は、離れる間・降りる間になめらかに切り替える(leafLeftT / leafRightT)。
- * 紙の位置(谷)も同じ厚みで決める(animation/pose.js)。
- */
-export function getLeafPose(dims, turn) {
-  const p = Math.max(0, Math.min(1, turn.p));
-  const { leafLeftT, leafRightT } = getStackThicknesses(dims, { base: turn.base, p });
-  const slopeMid = getStackSlope(dims.halfT, dims);
-  const slopeRight = getStackSlope(leafRightT, dims);
-  const slopeLeft = getStackSlope(leafLeftT, dims);
-  const lengthRight = getStackLength(leafRightT, dims);
-  const lengthLeft = getStackLength(leafLeftT, dims);
-  return {
-    rotation: (slopeRight - slopeMid) * (1 - p) - (slopeLeft - slopeMid) * p,
-    scale: ((1 - p) * lengthRight + p * lengthLeft) / dims.pageW
-  };
-}
-
-// 開き切ったとき、束の厚み stackT の一番上の紙の根元の向き(束の形と同じ計算)。
-// 表紙の座標での向きに、背表紙の面と表紙のなす角を足して、背表紙の座標(めくる紙と同じ座標)に直す
-export function getStackSlope(stackT, dims) {
-  return stackProfile(dims, 1, stackT).th0 + dims.restFold;
-}
-
-// 開き切ったとき、束の厚み stackT の一番上の紙の長さ(束の形と同じ計算)。
-// 小口の位置を厚みによらず動かさないので、綴じ目がずれて根元が小口に近づく薄い側ほど短い(pageW 以下)
-export function getStackLength(stackT, dims) {
-  return stackProfile(dims, 1, stackT).length;
+  return { ratio, leftT, rightT, leafLeftT, leafRightT, rootWeight, leafLayer, seamY: dims.seamY, leftCount, rightCount, sideCount, turnBase, turnP: turn ? turn.p : 0 };
 }

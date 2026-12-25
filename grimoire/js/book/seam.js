@@ -7,16 +7,17 @@
 //  - PageStacks: 左右の束を1つのメッシュにまとめたもの。一番上の紙の根元は、左右の紙面の根元と同じ位置の頂点にする。
 //    綴じ目の下の空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、空洞の真ん中に仕切りを1枚置く
 // 画面にだけ出す。書き出し(GLB)は、左右別々の紙面・束と、めくる紙(シェイプキー付き)をそのまま書き出す(export/models.js)
-import { foldAngle, stackProfile, stackPoint, seamRoots, STACK_SEGMENTS } from './stack.js';
+import { foldAngle, stackProfile, stackPoint, seamRoots } from './stack.js';
 import { PAGE_SURFACE_LIFT, turnSlabThickness } from './geometry.js';
+import { leafShapeOffset } from './curves.js';
 
 // 根元の頂点とみなす u の上限(u = 0 が根元)
 const ROOT_U = 1e-6;
 // 束の一番上・一番下の紙の頂点とみなす v の下限・上限
 const TOP_V = 1 - 1e-6;
 const BOTTOM_V = 1e-6;
-// 左右の根元の間にすき間があくとき、根元を真ん中へ寄せる範囲(根元から、紙面の最初の分割の終わりまで)
-const PULL_U = 1 / STACK_SEGMENTS;
+// 左右の根元の間にすき間があくとき、根元を真ん中へ寄せる範囲(根元からの長さの割合)
+const PULL_U = 0.1;
 // BoxGeometry の面の順(+X, -X, +Y, -Y, +Z, -Z)のうち、上面と底面(紙の色)
 const TOP_BOTTOM_FACES = new Set([2, 3]);
 // 画面の束は、上端を紙面(PAGE_SURFACE_LIFT だけ浮いている)の高さまで持ち上げる。
@@ -83,7 +84,7 @@ function layerCorners(dims, open, turnState, lift) {
  * 表紙の回転と中心の位置は pose.js の updateBookPose と同じ(左の表紙は -fold、右は +fold だけ回る)。
  *
  * めくる紙が空中にある間は、左右の根元を、めくる紙の根元の角に合わせて動かす(shift: 根元の動かす量)。
- * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、紙面の最初の分割の終わり(u = PULL_U)で 0、
+ * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、u = PULL_U で 0、
  * 束の中では下の紙ほど小さく、一番下の紙は動かさない。紙面と束の一番上の紙は同じだけ動かすので、浮かせた高さは変わらない。
  *
  * raise: 上ほど大きく持ち上げる量(一番下は動かさない)。
@@ -194,7 +195,9 @@ export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnSt
   let corners = null;
   geo.groups.slice(2).forEach((group, n) => { group.count = leaf && leaf.group.visible ? leaf.lengths[n] : 0; });
   if (leaf && leaf.group.visible) {
-    corners = placeTurningLeaf(pos, leaf, layerCorners(dims, open, turnState, left.lift), turnState.rootWeight);
+    const { leafLeftT, leafRightT, turnP } = turnState;
+    const offset = leafShapeOffset(dims, open, leafLeftT, leafRightT, turnP);
+    corners = placeTurningLeaf(pos, leaf, layerCorners(dims, open, turnState, left.lift), turnState.rootWeight, offset);
   }
 
   let shiftL;
@@ -231,17 +234,19 @@ export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnSt
 }
 
 /**
- * めくる紙(表・裏・側面)の頂点を、今の形(シェイプキーの重みと位置から、親のグループの位置・回転・拡大まで)で pos に書く。
+ * めくる紙(表・裏・側面)の頂点を、今の形(シェイプキーの重みと位置から、親のグループの位置まで)で pos に書く。
+ * shapeOffset(u) は、束の厚みによる紙の形の差(curves.js の leafShapeOffset)。根元(u = 0)では 0。
  * 根元は、weight = 1 ならめくる紙そのものの根元(表と裏が元の厚みだけ離れる)、0 なら target.front / target.back の位置で、
  * 間はその割合で混ぜる。
  * 根元の角(表の面側と裏の面側)の位置を返す。
  * 側面(根元の面を含む)の根元の頂点は、表の面・裏の面の根元と、完全に同じ値にそろえる。
  */
-function placeTurningLeaf(pos, leaf, target, weight) {
+function placeTurningLeaf(pos, leaf, target, weight, shapeOffset) {
   leaf.group.updateMatrix();
   const e = leaf.group.matrix.elements;
   leaf.parts.forEach(({ mesh, offset, count, base, targets }) => {
     const weights = mesh.morphTargetInfluences;
+    const { u } = mesh.geometry.userData.turn;
     for (let i = 0; i < count; i++) {
       const bx = base[i * 3];
       const by = base[i * 3 + 1];
@@ -257,8 +262,9 @@ function placeTurningLeaf(pos, leaf, target, weight) {
         z += (targets[m][i * 3 + 2] - bz) * w;
       }
       const k = (offset + i) * 3;
-      pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12];
-      pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      const [dx, dy] = shapeOffset(u[i]);
+      pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12] + dx;
+      pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13] + dy;
       pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
     }
   });

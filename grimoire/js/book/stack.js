@@ -1,85 +1,33 @@
 // 紙の束の形。開き具合と束の厚みから、束の中の点の位置を決める
-import { PAGE_ARCH_AMP } from '../config.js';
-import { solveArchSlope } from './arch.js';
+//
+// 表紙の座標系(x は綴じ目側の角から外側へ、y は表紙の内側の面から上へ)で作る。閉じているときは、紙はまっすぐで小口は表紙に垂直。
+// 開くと、次の形になる。
+//  - どの紙も、綴じ目の面(表紙の角から、一番上の紙の根元まで)から立ち上がって出る。立ち上がりの向きは、面に直角の向きに
+//    dims.hollowAngle をかけた角度(1 ならどこも同じ厚み。下げるほど綴じ目の近くが細くなる)
+//  - 一番下の紙は、弧を描いて表紙に着き、そこから先は平らに載る。着くまでの長さは dims.hollowLength × pageW
+//    (短すぎて厚い束が折り返すときは、折り返さない長さまで延ばす)
+//  - ほかの紙は、一番下の紙から法線の向きに束の厚みぶん離れて、同じ形をたどる。だから厚みがそろう
+//    (根元の近くだけ、綴じ目の面の上の根元につなぐ)
+//  - 紙の長さは pageW で、開いても閉じても超えない。小口は紙の端がそろう斜めの面になる
+//    (上の紙ほど根元が奥にあり、弧の外側を通るので、内側で終わる)
+//  - 紙の小口の位置は、束の下からの高さだけで決まる。束の厚み(ページ数)が変わると根元の位置が少し動くが、
+//    めくっても残りの紙の小口は動かない。根元までの道のりが短くなる分だけ、紙は pageW よりわずかに短くなる
 
-export const STACK_SEGMENTS = 10;
+export const STACK_SEGMENTS = 32; // 紙面と束の、長さ方向の分割数(位置は segmentU)
 
-// 小口の位置を決めるときに調べる束の厚みの数(minT〜maxT を等分する。中央の厚み halfT を含む)
-const THICKNESS_SAMPLES = 8;
+const SHEET_STEPS = 3;           // 形を作る紙の高さ: 0、minT、そこから maxT までを等分(間の紙は直線で混ぜる)
+const SHEET_SAMPLES = 128;       // 1枚の紙の形を覚える点の数(根元からの長さで等分)
+const EDGE_SAMPLES = 8;          // 小口の位置を決めるときに調べる束の厚みの数(の分割数)
+const INTEGRATION_STEP = 0.004;  // 曲線を積分する刻み(長さ)
+const DIP_RATIO = 8 / 45;        // 一番下の紙が表紙に着く前に下を向く角度(根元の角度に対する比)
+const MAX_ROOT_ANGLE = 85 * Math.PI / 180;
+const BLEND_RATIO = 0.25;        // 根元をつなぐ長さの下限(pageW に対する割合)
+const BACK_MARGIN = 1.2;         // 戻りの弧の半径は、一番厚い束の何倍以上にするか
 
-// 一番下の紙(底面)の綴じ目側にできる、表紙との間の小さな弧(空洞)。
-// 底面は綴じ目の角で、束の一番上の紙の根元の角度に dims.hollowAngle をかけた角度で立ち上がり、
-// 小さな弧を描いて表紙に水平に着く。紙の角度に合わせるので、紙が寝ているほど浅く、閉じると無くなる。
-// 弧が続く長さは、綴じ目から小口までの距離の dims.hollowLength 倍。
-// 底面の長さが pageW を超えない・上の紙を突き抜けないよう、形を縦横同じ割合で縮める(fitHollow)
-const HOLLOW_APEX_RATIO = 0.42; // 空洞が一番高くなる位置(空洞の長さに対する割合)
-const HOLLOW_CLEARANCE = 0.6;  // 底面の高さは、その場所の束の高さのこの割合まで
-const HOLLOW_MAX_ANGLE = 40 * Math.PI / 180; // 紙の根元の角度の上限(これを超える分は立ち上がりに使わない)
-const NO_HOLLOW = Object.freeze({ slope: 0, apex: 0, end: 0 });
-const BOTTOM_SAMPLES = 240;    // 底面の長さを測る折れ線の分割数
-const CLEARANCE_SAMPLES = 120; // 底面が上の紙を突き抜けないか調べる分割数
-
-// 空洞の高さ(表紙の座標)。x=0 で傾き slope のまま立ち上がり(放物線)、x=apex で一番高くなり(slope*apex/2)、
-// そこからなめらかに下がって x=end で水平に表紙へ着く
-function hollowHeight(x, hollow) {
-  const { slope, apex, end } = hollow;
-  if (x <= 0 || x >= end || apex <= 0) return 0;
-  const peak = slope * apex * 0.5;
-  if (x <= apex) {
-    const k = 1 - x / apex;
-    return peak * (1 - k * k);
-  }
-  return peak * 0.5 * (1 + Math.cos(Math.PI * (x - apex) / (end - apex)));
-}
-
-// 一番上の紙(折れ線 pts)の、根元(0)〜小口(1)の位置 u での点
-function topAt(pts, u) {
-  const n = pts.length - 1;
-  const f = Math.max(0, Math.min(1, u)) * n;
-  const i0 = Math.min(n - 1, Math.floor(f));
-  const k = f - i0;
-  const a = pts[i0];
-  const b = pts[i0 + 1];
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-}
-
-// 底面(根元から小口の位置 edgeX まで)の長さ
-function bottomLength(edgeX, hollow) {
-  let length = 0;
-  let px = 0;
-  let py = 0;
-  for (let i = 1; i <= BOTTOM_SAMPLES; i++) {
-    const x = (i / BOTTOM_SAMPLES) * edgeX;
-    const y = hollowHeight(x, hollow);
-    length += Math.hypot(x - px, y - py);
-    px = x;
-    py = y;
-  }
-  return length;
-}
-
-// 底面が、同じ位置の束の一番上の紙より十分に下にある(突き抜けない)
-function underTop(pts, edgeX, hollow) {
-  for (let i = 1; i <= CLEARANCE_SAMPLES; i++) {
-    const u = i / CLEARANCE_SAMPLES;
-    if (hollowHeight(u * edgeX, hollow) > HOLLOW_CLEARANCE * topAt(pts, u).y) return false;
-  }
-  return true;
-}
-
-// 立ち上がりの傾き slope を保ったまま、底面の長さが limit を超えず上の紙を突き抜けない中で、一番大きい空洞を返す。
-// 縦横を同じ割合 size で縮めるので、小さくしても立ち上がりの角度は変わらない
-function fitHollow(pts, edgeX, slope, apex, end, limit) {
-  const make = size => ({ slope, apex: size * apex, end: size * end });
-  const fits = hollow => bottomLength(edgeX, hollow) <= limit && underTop(pts, edgeX, hollow);
-  if (slope <= 1e-6 || fits(make(1))) return make(1);
-  let lo = 0;
-  let hi = 1;
-  for (let k = 0; k < 24; k++) {
-    const mid = (lo + hi) * 0.5;
-    if (fits(make(mid))) lo = mid; else hi = mid;
-  }
-  return make(lo);
+// 長さ方向を n 分割したときの i 番目の位置(根元 0 〜 小口 1)。弧のある根元の側を細かくする
+export function segmentU(i, n) {
+  const t = i / n;
+  return t < 0.5 ? t * 0.7 : 0.35 + (t - 0.5) * 1.3;
 }
 
 // 同じ入力で何度も呼ばれるので、結果を覚えておく(めくり中は、束の厚みだけが毎フレーム変わる)
@@ -97,7 +45,7 @@ function memo(key, make) {
 // 束の形に効く寸法をまとめた文字列(覚えておく結果の見分けに使う)
 function dimsKey(dims) {
   return [
-    dims.pageW, dims.minT, dims.maxT, dims.gutter, dims.seamY, dims.fan, dims.edgeSlant, dims.restFold,
+    dims.pageW, dims.halfT, dims.minT, dims.maxT, dims.gutter, dims.seamY, dims.fan, dims.restFold,
     dims.hollowLength, dims.hollowAngle
   ].join('|');
 }
@@ -114,24 +62,12 @@ export function foldAngle(dims, open) {
 function foldInfo(dims, open) {
   const fold = foldAngle(dims, open);
   const sinF = Math.sin(fold);
-  // bend: 紙の反りと綴じ目の盛り上がりの進み具合(閉じていると 0、平らに開くと 1)
+  // bend: 綴じ目の盛り上がりの進み具合(閉じていると 0、平らに開くと 1)
   return { sinF, cosF: Math.cos(fold), bend: 1 - sinF };
-}
-
-// 紙の反りの大きさ(ラジアン)。開き具合に合わせて 0 から増える
-export function archAmp(dims, open) {
-  return PAGE_ARCH_AMP * foldInfo(dims, open).bend;
-}
-
-// 小口の傾き。閉じていると 0 で、開き切ったところで dims.edgeSlant になる。
-// cosF で増やすので、開き切る間際には増え方がほぼ 0 になり、小口が開き切る直前に外へ戻らない
-function foreEdgeSlant(dims, open) {
-  return dims.edgeSlant * foldInfo(dims, open).cosF;
 }
 
 // 一番上の紙の根元の、背表紙の面に沿った距離。左右の束の厚みの和が背表紙の幅なので、左右の和は常に背表紙の幅になる
 // dims.fan で、開き切ったときの綴じ目の位置が決まる。0 は束の厚みなり(厚い側が内側に入り、綴じ目は薄い側へずれる)、1 は常に中央
-// 綴じ目のずれは cosF(背表紙の面の向きの横方向の成分)で進める。開く途中で薄い側の紙が長くなったりしない
 function topBase(dims, open, stackT) {
   const { cosF } = foldInfo(dims, open);
   return (1 - cosF * dims.fan) * stackT + cosF * dims.fan * dims.gutter;
@@ -145,122 +81,191 @@ function sheetBase(dims, open, stackT) {
   return { x: -sTop * cosF + seam * sinF, y: sTop * sinF + seam * cosF };
 }
 
-/**
- * 長さ length の紙を、根元から積分して作る。向きは根元で th0 + amp、端で th0 - amp(中ほどが盛り上がる弧)。
- * th0 は、端の高さがちょうど endY になるように決める。だから紙の長さは必ず length になる。
- */
-function buildSheet(length, base, endY, amp) {
-  const n = STACK_SEGMENTS;
-  const ds = length / n;
-  const th0 = solveArchSlope(length, endY - base.y, amp, n);
-  const pts = new Array(n + 1);
-  let x = base.x;
-  let y = base.y;
-  pts[0] = { x, y };
-  for (let i = 0; i < n; i++) {
-    const th = th0 + amp * (1 - 2 * (i + 0.5) / n);
-    x += Math.cos(th) * ds;
-    y += Math.sin(th) * ds;
-    pts[i + 1] = { x, y };
-  }
-  return { th0, pts };
+// 一番下の紙の弧。根元で b0 の向きに出て、半径 radius で下向き dip まで回り、半径 back で水平に戻って表紙に着く。
+// b0 は束の厚みによらず(中央の厚みの綴じ目の面で決める)、閉じていると 0 になる
+function bottomArc(dims, open) {
+  const half = sheetBase(dims, open, dims.halfT);
+  const square = Math.atan2(half.y, half.x) - Math.PI * 0.5; // 綴じ目の面に直角の向き
+  const b0 = Math.min(MAX_ROOT_ANGLE, Math.max(0, square) * dims.hollowAngle);
+  const reach = dims.hollowLength * dims.pageW; // 表紙に着くまでの長さ(横方向)
+  if (!(b0 > 1e-4 && reach > 1e-3)) return { b0: 0, dip: 0, radius: 0, back: 0 };
+  const dip = b0 * DIP_RATIO;
+  const ratio = (Math.cos(dip) - Math.cos(b0)) / (1 - Math.cos(dip)); // 表紙にぴったり着く back / radius
+  const spread = Math.sin(b0) + Math.sin(dip) * (1 + ratio);          // 横方向の長さ / radius
+  // 弧が短すぎると、束の厚みぶん内側を通る紙が折り返すので、戻りの弧の半径は一番厚い束より大きくする
+  const radius = Math.max(reach / spread, dims.maxT * BACK_MARGIN / ratio);
+  return { b0, dip, radius, back: ratio * radius };
 }
 
-// 紙が pageW いっぱいに伸びたときの、小口の下端の位置(束の厚み stackT のとき)
-function fullReach(dims, open, stackT) {
-  const alpha = foreEdgeSlant(dims, open);
-  const sheet = buildSheet(dims.pageW, sheetBase(dims, open, stackT), stackT * Math.cos(alpha), archAmp(dims, open));
-  return sheet.pts[STACK_SEGMENTS].x + stackT * Math.sin(alpha);
+// 一番下の紙の、根元からの長さ s の所の向き
+function bottomHeading(arc, s) {
+  const { b0, dip, radius, back } = arc;
+  if (!(b0 > 0)) return 0;
+  const s1 = radius * (b0 + dip);
+  if (s < s1) return b0 - s / radius;
+  const s2 = s1 + back * dip;
+  return s < s2 ? -dip + (s - s1) / back : 0;
 }
 
-/**
- * 小口(一番下の紙の端)の位置。表紙の座標で、綴じ目側の角からの距離。
- * 開き具合だけで決まり、束の厚み(ページ数)には依らない。つまり、めくっても小口は動かない。
- * 綴じ目が厚い側へ寄るほど紙の根元が奥に入るので、どの厚みでも pageW を超えずに届く位置のうち、
- * 一番手前(厚い束の紙が pageW ちょうどで届く位置)に決める。
- */
-export function foreEdgeX(dims, open) {
-  return memo(`x|${dimsKey(dims)}|${open}`, () => {
-    let x = dims.pageW;
-    for (let i = 0; i <= THICKNESS_SAMPLES; i++) {
-      const stackT = dims.minT + (dims.maxT - dims.minT) * i / THICKNESS_SAMPLES;
-      x = Math.min(x, fullReach(dims, open, stackT));
+// 一番下の紙を積分して、各点の法線も覚える。内側を通る紙でも長さが足りるよう、少し先まで作る。
+// heights は形を作る紙の下からの高さ、edges はその紙の小口の位置(刻みの番号。小数)
+function bottomCurve(dims, open) {
+  const arc = bottomArc(dims, open);
+  const count = Math.ceil((dims.pageW + 0.25) / INTEGRATION_STEP) + 1;
+  const curve = {
+    arc, count, x: new Float64Array(count), y: new Float64Array(count), heading: new Float64Array(count),
+    nx: new Float64Array(count), ny: new Float64Array(count)
+  };
+  for (let i = 0; i < count; i++) {
+    const s = i * INTEGRATION_STEP;
+    const th = bottomHeading(arc, s);
+    curve.heading[i] = th;
+    curve.nx[i] = -Math.sin(th);
+    curve.ny[i] = Math.cos(th);
+    if (i + 1 < count) {
+      const mid = bottomHeading(arc, s + INTEGRATION_STEP * 0.5);
+      curve.x[i + 1] = curve.x[i] + Math.cos(mid) * INTEGRATION_STEP;
+      curve.y[i + 1] = curve.y[i] + Math.sin(mid) * INTEGRATION_STEP;
     }
-    return x;
+  }
+  const span = dims.maxT - dims.minT;
+  curve.heights = [0, dims.minT];
+  for (let k = 1; span > 1e-9 && k <= SHEET_STEPS; k++) curve.heights.push(dims.minT + span * k / SHEET_STEPS);
+  // 小口の位置は、どの束の厚みでも紙が pageW を超えない位置にする(その紙が入る束の厚みを振って調べる)
+  const line = new Float64Array(count * 2);
+  curve.edges = curve.heights.map(height => {
+    const thinnest = Math.max(height, dims.minT);
+    let edge = count - 1;
+    for (let k = 0; k <= EDGE_SAMPLES; k++) {
+      const stackT = thinnest + (dims.maxT - thinnest) * k / EDGE_SAMPLES;
+      sheetLine(curve, rootGap(dims, open, arc, stackT), height, line);
+      edge = Math.min(edge, indexAtLength(line, dims.pageW));
+    }
+    return edge;
   });
+  return curve;
+}
+
+// 下からの高さ height の紙の小口の位置。形を作る高さの間は直線で補う
+// (束の厚みが違っても同じ高さの紙は同じ位置になる。直線で補う分は内側になるので、pageW は超えない)
+function edgeAt(curve, height) {
+  const { heights, edges } = curve;
+  const i = segmentAt(heights, height);
+  return edges[i] + (edges[i + 1] - edges[i]) * (height - heights[i]) / (heights[i + 1] - heights[i]);
+}
+
+// 小さい順の heights の、height を含む区間の番号
+function segmentAt(heights, height) {
+  let i = 0;
+  while (i < heights.length - 2 && heights[i + 1] < height) i++;
+  return i;
+}
+
+// 束の厚みが stackT のときの、綴じ目の面の上の根元と、一番下の紙を法線の向きに stackT ずらした根元との差。
+// この差は、根元から blend の長さでなくしてつなぐ
+function rootGap(dims, open, arc, stackT) {
+  const base = sheetBase(dims, open, stackT);
+  const x = base.x + stackT * Math.sin(arc.b0);
+  const y = base.y - stackT * Math.cos(arc.b0);
+  return { x, y, stackT, blend: Math.max(dims.pageW * BLEND_RATIO, 3 * Math.hypot(x, y)) };
+}
+
+// 下から height の高さの紙の折れ線を line(x, y の順に並べる)に作る。根元は綴じ目の面の上の height / stackT の位置
+function sheetLine(curve, gap, height, line) {
+  const v = height / Math.max(gap.stackT, 1e-6);
+  for (let i = 0; i < curve.count; i++) {
+    // この紙の根元からの長さ。一番下の紙の長さで測ると、弧の抜けた所で紙が折れて段になる
+    const along = i * INTEGRATION_STEP + height * (curve.arc.b0 - curve.heading[i]);
+    const t = Math.min(1, along / gap.blend);
+    const w = (1 - t) * (1 - t) * (1 + 2 * t); // 根元の差を残す割合(根元で 1、blend の先で 0。両端で傾きが 0)
+    line[i * 2] = curve.x[i] + height * curve.nx[i] + v * gap.x * w;
+    line[i * 2 + 1] = curve.y[i] + height * curve.ny[i] + v * gap.y * w;
+  }
+}
+
+const stepLength = (line, i) => Math.hypot(line[i * 2 + 2] - line[i * 2], line[i * 2 + 3] - line[i * 2 + 1]);
+
+// 根元から長さ length の所の、刻みの番号(小数)
+function indexAtLength(line, length) {
+  const last = line.length / 2 - 1;
+  let done = 0;
+  for (let i = 0; i < last; i++) {
+    const step = stepLength(line, i);
+    if (done + step >= length) return i + (step > 0 ? (length - done) / step : 0);
+    done += step;
+  }
+  return last;
+}
+
+// 根元から刻みの番号 index(小数)までの長さ
+function lengthToIndex(line, index) {
+  const whole = Math.min(line.length / 2 - 2, Math.floor(index));
+  let length = 0;
+  for (let i = 0; i < whole; i++) length += stepLength(line, i);
+  return length + stepLength(line, whole) * (index - whole);
+}
+
+// 折れ線 line の根元から長さ length までを、長さで等分した点にする
+function resample(line, length) {
+  const x = new Float64Array(SHEET_SAMPLES + 1);
+  const y = new Float64Array(SHEET_SAMPLES + 1);
+  const last = line.length / 2 - 1;
+  let j = 0;
+  let done = 0; // j 番目の点までの長さ
+  let step = stepLength(line, 0);
+  for (let k = 0; k <= SHEET_SAMPLES; k++) {
+    const target = length * k / SHEET_SAMPLES;
+    while (j < last - 1 && done + step < target) {
+      done += step;
+      j++;
+      step = stepLength(line, j);
+    }
+    const t = step > 0 ? (target - done) / step : 0;
+    x[k] = line[j * 2] + (line[j * 2 + 2] - line[j * 2]) * t;
+    y[k] = line[j * 2 + 1] + (line[j * 2 + 3] - line[j * 2 + 1]) * t;
+  }
+  return { x, y };
+}
+
+function makeProfile(dims, open, stackT) {
+  const curve = memo(`c|${dimsKey(dims)}|${open}`, () => bottomCurve(dims, open));
+  const gap = rootGap(dims, open, curve.arc, stackT);
+  const line = new Float64Array(curve.count * 2);
+  // 束より低い紙と、束の一番上の紙
+  const heights = curve.heights.filter(height => height < stackT - 1e-9);
+  heights.push(stackT);
+  const sheets = heights.map(height => {
+    sheetLine(curve, gap, height, line);
+    return resample(line, lengthToIndex(line, edgeAt(curve, height)));
+  });
+  return { sheets, heights, stackT, endX: sheets[0].x[SHEET_SAMPLES] };
 }
 
 /**
  * 開き具合 open(0 閉じる 〜 1 開き切る)と束の厚み stackT での、束の形(表紙の座標系。綴じ目側の角が原点、紙は外側へ伸びる)。
- * 開き切っても完全には平らにならず、背表紙の面と表紙が dims.restFold だけ曲がったまま止まる(foldAngle)。
- *
- * - 小口(端の面)は、閉じていると表紙に垂直。開くにつれて、大きさを変えずに(厚みの長さのまま、
- *   板のように)上が綴じ目の側へ傾いていく。傾きは開き切ったときに dims.edgeSlant(垂直から何ラジアンか)
- * - 小口の位置は、束の厚み(ページ数)によらず、開き具合だけで決まる(foreEdgeX)。めくっても動かない
- * - 紙の長さは、開いても閉じても pageW を超えない。綴じ目が薄い側へずれると、薄い束は紙の根元が
- *   小口に近づくので、小口の位置を変えない代わりに、その分だけ紙が短くなる
- * - 一番上の紙の根元(綴じ目)は背表紙の面に沿って動く。閉じていると表紙に垂直で(束の厚み)、
- *   開くにつれて弧を描いて綴じ目へ寄る。左右で同じ点に来るので、どの開き具合でも隙間ができない
- * - 一番下の紙は、根元は表紙の角(背表紙の面の端)にあり、小口の近くでは表紙に平らに載る。綴じ目の近くだけは
- *   一番上の紙の根元に近い角度で立ち上がる小さな弧で表紙から持ち上がる(空洞。長さと角度は dims.hollowLength / hollowAngle)。
- *   弧は紙の長さの一部しか吸収しないが、底面の長さが pageW を超えない範囲に抑える(fitHollow)
- * - dims.fan で、開いたときの綴じ目の位置を決める。0 は束の厚みなり(薄い側へずれる)、1 は常に中央
- *
- * 一番上の紙は、根元から長さ length の曲線を積分して作る。根元の向きは、小口の上端がちょうど
- * 小口の高さに来るように決め、length は端がちょうど小口の面の上端に届く長さにする。
- * 戻り値の length は一番上の紙の長さ、endX は小口の位置(下端)。
+ * endX は小口の下端の位置。
  */
 export function stackProfile(dims, open, stackT) {
   return memo(`p|${dimsKey(dims)}|${open}|${stackT}`, () => makeProfile(dims, open, stackT));
 }
 
-function makeProfile(dims, open, stackT) {
-  const n = STACK_SEGMENTS;
-  const alpha = foreEdgeSlant(dims, open);
-  const amp = archAmp(dims, open);
-  const base = sheetBase(dims, open, stackT);
-  // 小口の面は、厚みの長さのまま alpha だけ傾く。下端が小口の位置で、上端はそこから内側へ
-  const edgeX = foreEdgeX(dims, open);
-  const topX = edgeX - stackT * Math.sin(alpha);
-  const endY = stackT * Math.cos(alpha);
-
-  const reach = length => buildSheet(length, base, endY, amp).pts[n].x;
-  let length = dims.pageW;
-  if (reach(length) > topX + 1e-9) {
-    // 端が topX にちょうど届く長さを、二分法で求める。まっすぐなときが一番短い
-    let hi = dims.pageW;
-    let lo = Math.min(hi, Math.hypot(topX - base.x, endY - base.y));
-    for (let k = 0; k < 32; k++) {
-      const mid = (lo + hi) * 0.5;
-      if (reach(mid) < topX) lo = mid; else hi = mid;
-    }
-    length = (lo + hi) * 0.5;
-  }
-  const sheet = buildSheet(length, base, endY, amp);
-  // 空洞: 綴じ目の角で、一番上の紙の根元の角度(に dims.hollowAngle をかけた角度)で立ち上がる。底面は pageW を超えない
-  const angle = Math.atan2(sheet.pts[1].y - sheet.pts[0].y, sheet.pts[1].x - sheet.pts[0].x);
-  const slope = Math.tan(Math.max(0, Math.min(HOLLOW_MAX_ANGLE, angle)) * dims.hollowAngle);
-  const hollowEnd = edgeX * dims.hollowLength;
-  const hollow = !(slope >= 1e-6 && hollowEnd >= 1e-6)
-    ? NO_HOLLOW
-    : fitHollow(sheet.pts, edgeX, slope, hollowEnd * HOLLOW_APEX_RATIO, hollowEnd, dims.pageW - 5e-4);
-  return { pts: sheet.pts, th0: sheet.th0, alpha, stackT, length, endX: edgeX, hollow };
-}
-
 /**
  * 表紙の座標系での束の中の1点。紙は dir の向きに伸びる(左が -1、右が +1)。
- *   u: 紙の根元(0)〜小口(1)   v: 束の一番下(0)〜一番上(1)
+ *   u: 紙の根元(0)〜小口(1)の、根元からの長さの割合   v: 束の一番下(0)〜一番上(1)
  */
 export function stackPoint(profile, dir, u, v) {
-  const top = topAt(profile.pts, u);
-  // 一番下の紙は小口の近くでは表紙に平らに載り、小口の下端は上端より傾きの分だけ外側に来る。
-  // 綴じ目の近くだけ、一番上の紙と同じ角度で立ち上がる弧で表紙から持ち上がる。間の紙は上下の紙の間を等分する
-  const bottomX = Math.max(0, Math.min(1, u)) * profile.endX;
-  const bottomY = hollowHeight(bottomX, profile.hollow);
-  return {
-    x: dir * ((1 - v) * bottomX + v * top.x),
-    y: (1 - v) * bottomY + v * top.y
-  };
+  const f = Math.max(0, Math.min(1, u)) * SHEET_SAMPLES;
+  const i = Math.min(SHEET_SAMPLES - 1, Math.floor(f));
+  const k = f - i;
+  const { sheets, heights } = profile;
+  const height = Math.max(0, Math.min(1, v)) * profile.stackT;
+  const j = segmentAt(heights, height);
+  const m = (height - heights[j]) / (heights[j + 1] - heights[j]);
+  const a = sheets[j];
+  const b = sheets[j + 1];
+  const x = (a.x[i] + (a.x[i + 1] - a.x[i]) * k) * (1 - m) + (b.x[i] + (b.x[i + 1] - b.x[i]) * k) * m;
+  const y = (a.y[i] + (a.y[i + 1] - a.y[i]) * k) * (1 - m) + (b.y[i] + (b.y[i + 1] - b.y[i]) * k) * m;
+  return { x: dir * x, y };
 }
 
 // 左右の束の一番上の紙の根元(綴じ目)の、背表紙の面に沿った位置(本の中心が 0)と高さ。
