@@ -66,7 +66,7 @@ export function getBookDims() {
   // 開き切ったときに残る、表紙どうしの傾き(度。0 は完全に平らに開く)。背表紙の面から見ると、左右の表紙が半分ずつ持ち上がる
   const tiltDeg = Math.max(0, Math.min(40, Number.isFinite(state.openTilt) ? state.openTilt : 12));
   const restFold = tiltDeg * 0.5 * Math.PI / 180;
-  // 底面が表紙に着くまでの弧の長さと、紙が綴じ目から立ち上がる角度(綴じ目の面に直角の向きが 1)。どちらか 0 なら弧は付かない
+  // 一番下の紙の弧が表紙に着くまでの長さと、紙が綴じ目から立ち上がる角度(綴じ目の面に直角の向きが 1)。どちらか 0 なら底は平ら
   const hollowLength = Math.max(0, Math.min(0.9, Number.isFinite(state.hollowLength) ? state.hollowLength : 0.65));
   const hollowAngle = Math.max(0, Math.min(1, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.62));
   // めくる紙の根元のしなり(0 は板のまま回る 〜 1 は根元が束の面に沿って寝てから立ち上がる。形は book/curves.js)

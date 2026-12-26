@@ -28,7 +28,7 @@ function topFromRoot(dims, open, stackT) {
 
 /**
  * Integrates a constant-arc-length turning page curve at progress p in [0, 1].
- * 基準は、束の厚みが中央で開き切ったときの束の一番上の紙。p=0 は右の束の紙と同じ形、p=1 はそれを左右反転した形。
+ * 基準は、束の厚みが中央で開き切ったときの束の一番上の紙。p=0 は右の束の紙と同じ形と長さ、p=1 はそれを左右反転した形。
  * 返す点の u は、根元(0)〜小口(1)の位置(segmentU で根元の側が細かい)。
  */
 export function sampleTurnPageCurve(segX, p, dims) {
@@ -44,6 +44,7 @@ export function sampleTurnPageCurve(segX, p, dims) {
     const u1 = segmentU(i + 1, segX);
     const next = top(u1);
     const slope = Math.atan2(next[1] - prev[1], next[0] - prev[0]); // 束の紙の、この区間の向き
+    const ds = Math.hypot(next[0] - prev[0], next[1] - prev[1]); // 束の紙の、この区間の長さ(束の紙は pageW よりわずかに短い)
     prev = next;
     const sMid = (u0 + u1) * 0.5;
     const curlWave = Math.sin(p * Math.PI) * 0.30 * (2 * sMid - 1);
@@ -51,7 +52,6 @@ export function sampleTurnPageCurve(segX, p, dims) {
     // 束の紙は綴じ目から急に立ち上がるので、しなりで右の束の面より寝ないように止める(束へもぐって見える)
     const theta = Math.max(slope, slope * (1 - p) + (Math.PI - slope) * p + curlWave - bendAmp * rest * rest);
     thetas.push(theta);
-    const ds = (u1 - u0) * dims.pageW;
     pts.push({ u: u1, x: pts[i].x + Math.cos(theta) * ds, y: pts[i].y + Math.sin(theta) * ds });
   }
   // 点の向き(紙の面の法線に使う)は、前後の区間の向きの平均
