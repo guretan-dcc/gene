@@ -240,22 +240,22 @@
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
-              <label for="ctrl-hollow-len" class="text-xs text-neutral-600">底面の弧の長さ</label>
-              <span id="val-hollow-len" class="text-[11px] text-neutral-500 tabular-nums">65%</span>
+              <label for="ctrl-hollow-len" class="text-xs text-neutral-600">弧の長さ</label>
+              <span id="val-hollow-len" class="text-[11px] text-neutral-500 tabular-nums">90%</span>
             </div>
-            <input id="ctrl-hollow-len" type="range" min="0" max="90" step="1" value="65"
+            <input id="ctrl-hollow-len" type="range" min="0" max="100" step="1" value="90"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">一番下の紙が、綴じ目の角から小さな弧を描いて表紙に着くまでの長さ(紙の長さに対する割合)。0 で弧なし(底は平ら)。上の紙にも同じ弧が重なる</p>
+            <p class="text-[10px] leading-snug text-neutral-400">紙の束がゆるやかにふくらむ弧の長さ(紙の長さに対する割合)。どの紙も同じ弧を重ねるので、厚みは変わらない。ふくらみの下には表紙との隙間ができる。0 で底は平ら</p>
           </div>
 
           <div class="space-y-1">
             <div class="flex justify-between items-center">
               <label for="ctrl-hollow-angle" class="text-xs text-neutral-600">綴じ目の立ち上がり</label>
-              <span id="val-hollow-angle" class="text-[11px] text-neutral-500 tabular-nums">62%</span>
+              <span id="val-hollow-angle" class="text-[11px] text-neutral-500 tabular-nums">85%</span>
             </div>
-            <input id="ctrl-hollow-angle" type="range" min="0" max="100" step="1" value="62"
+            <input id="ctrl-hollow-angle" type="range" min="0" max="100" step="1" value="85"
               class="w-full accent-neutral-800 cursor-pointer h-1.5" />
-            <p class="text-[10px] leading-snug text-neutral-400">開き切ったときに、紙が綴じ目から立ち上がる角度。100% は綴じ目の面に直角で、下げるほどなだらかになる。紙は丸く曲がって平らになり、小口の傾きはこの形から決まる。閉じると 0 になる</p>
+            <p class="text-[10px] leading-snug text-neutral-400">開き切ったときに、紙が綴じ目の面から出る角度。100% は面に直角。下げるほどなだらかになるが、綴じ目の近くが薄くなる。紙は丸く曲がって重なり、小口の傾きはこの形から決まる。閉じると 0 になる</p>
           </div>
 
           <div class="space-y-1">
