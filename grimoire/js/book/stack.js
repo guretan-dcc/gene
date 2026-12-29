@@ -2,11 +2,12 @@
 //
 // 表紙の座標系(x は綴じ目側の角から外側へ、y は表紙の内側の面から上へ)で作る。閉じているときは、紙はまっすぐで小口は表紙に垂直。
 // 開くと、次の形になる。
-//  - 一番下の紙は、表紙の角から小さな弧を描いて表紙に着き、そこから先は平らに載る。表紙に着くまでの長さは
-//    dims.hollowLength × pageW(0 なら弧はなく、底は平ら)
+//  - 一番下の紙は、表紙の角を綴じ目の立ち上がりの向きに出て、丸く寝てから、ゆるい弧を描いて表紙に着き、そこから先は平らに載る。
+//    表紙に着くまでの長さは dims.hollowLength × pageW(0 なら弧はなく、底は平ら)
 //  - ほかの紙は、一番下の紙から法線の向きに、下からの高さぶん離して重ねる(平行な紙)。束の厚みはどこでもそろう
-//  - どの紙も、綴じ目の面(表紙の角から、一番上の紙の根元まで)の、高さの割合の所から出て、丸く曲がって平行な紙につながる。
-//    出る向きは、面に直角の向きに dims.hollowAngle をかけた角度。寝かせるほど、根元の近くが薄くなる
+//  - どの紙も、綴じ目の面(表紙の角から、一番上の紙の根元まで)の、高さの割合の所から出て、平行な紙につながる。
+//    出る向きは、中央の厚みの束の紙が、厚みを保ったまま面からまっすぐ出られる向き(綴じ目の高さ dims.seamY で決まる)。
+//    左右の厚みが違うとき、薄い側は平行な紙への接線の所に、厚い側は急な向きに出て一つの曲がりで少し先につなぐ
 //  - 紙の長さは pageW を超えない。小口は紙の端がそろう、まっすぐな斜めの面。位置は紙の下からの高さだけで決まるので、
 //    束の厚み(ページ数)が変わって根元の位置が少し動いても、めくって残る紙の小口は動かない(そのぶん紙は pageW よりわずかに短い)
 
@@ -19,8 +20,13 @@ const EDGE_SAMPLES = 8;          // 小口の位置を決めるときに調べ�
 const INTEGRATION_STEP = 0.004;  // 曲線を積分する刻み(長さ)
 const ROOT_SAMPLES = 64;         // 根元の丸みを作る点の数
 const MAX_ROOT_ANGLE = 85 * Math.PI / 180;
-const BOTTOM_ANGLE = 0.19;       // 一番下の紙が角を出る角度(綴じ目の面に直角の向きに対する比)
-const BOTTOM_FADE = 0.3;         // 弧の長さがこれより短いと、弧の角度も小さくする(0 で急に形が変わらないように)
+const ROUND = 0.7;               // 根元の丸み(立ち上がりの向きから寝るまで)に使う長さ(束の厚みの何倍か)
+const ROUND_EASE = 1.5;          // 丸みの曲がり方(1 は円弧。大きいほど根元の側で強く曲がる)
+const MIN_ROUND = 0.02;          // 丸みがこれより短いときは使わず、根元の曲線だけで寝かせる
+const THICK_REACH = 2.5;           // 厚い側の根元の曲がりを、中央より厚いぶんの何倍の長さだけ先まで伸ばすか
+const JOIN_GAP = 0.01;             // 綴じ目の面と紙の向きの食い違いがこれより小さいと、つなぐ所のずらしを小さくする(閉じると 0)
+const BOTTOM_ANGLE = 0.08;       // 丸みの後の弧の角度(綴じ目の面に直角の向きに対する比)
+const BOTTOM_FADE = 0.65;        // 弧の長さがこれより短いと、丸みと弧を急に小さくする(下りが急になって紙が折り返さないように)
 const ARC_SHORT = 0.65;          // 弧の長さがこれ以下なら、BOTTOM_UP は左の値のまま
 const ARC_LONG = 0.9;            // 弧の長さがこれのとき右の値。間は直線で混ぜ、これより長いときはそのまま延ばす
 const BOTTOM_UP = [0.28, 0.45];  // 弧のうち、上がって水平になるまでの長さの割合(残りで表紙へ下りる)
@@ -82,19 +88,30 @@ function sheetBase(dims, open, stackT) {
   return { x: -sTop * cosF + seam * sinF, y: sTop * sinF + seam * cosF };
 }
 
+// 厚みを保ったまま、綴じ目の面(原点から root)からまっすぐ出られる向き(面の上の長さ × sin(面との角度) = 束の厚み)
+function straightAngle(root, stackT) {
+  const angle = Math.atan2(root.y, root.x) - Math.PI + Math.asin(Math.min(1, stackT / Math.max(Math.hypot(root.x, root.y), 1e-6)));
+  return Math.max(0, Math.min(MAX_ROOT_ANGLE, angle));
+}
+
 // 開き具合で決まる、紙が綴じ目の面から出る向き depart と、一番下の紙の弧。
 // 束の厚みによらず(中央の厚みの綴じ目の面で決める)、閉じているとどちらも 0
 function pageArc(dims, open) {
   const half = sheetBase(dims, open, dims.halfT);
-  const square = Math.max(0, Math.atan2(half.y, half.x) - Math.PI * 0.5); // 綴じ目の面に直角の向き
-  const depart = Math.min(MAX_ROOT_ANGLE, square * dims.hollowAngle);
+  const face = Math.atan2(half.y, half.x);
+  const depart = straightAngle(half, dims.halfT);
+  const square = Math.max(0, face - Math.PI * 0.5); // 綴じ目の面に直角の向き
   const reach = dims.hollowLength * dims.pageW; // 表紙に着くまでの長さ
-  const fade = Math.min(1, dims.hollowLength / BOTTOM_FADE);
+  const fade = Math.min(1, dims.hollowLength / BOTTOM_FADE) ** 2;
   const angle = reach > 1e-3 ? Math.min(depart, square * BOTTOM_ANGLE * fade) : 0;
+  let round = Math.min(dims.halfT * ROUND, reach * 0.3) * fade;
+  if (round < MIN_ROUND || !(depart > 0)) round = 0;
   const long = Math.max(0, (dims.hollowLength - ARC_SHORT) / (ARC_LONG - ARC_SHORT));
-  const up = reach * (BOTTOM_UP[0] + (BOTTOM_UP[1] - BOTTOM_UP[0]) * long);
-  const down = reach - up;
-  return { depart, angle, up, down, dip: angle > 0 ? landingDip(angle, up, down) : 0 };
+  const up = (reach - round) * (BOTTOM_UP[0] + (BOTTOM_UP[1] - BOTTOM_UP[0]) * long);
+  const down = reach - round - up;
+  const arc = { depart, angle, round, up, down, dip: 0 };
+  if (down > 0 && (round > 0 || angle > 0)) arc.dip = landingDip(arc);
+  return arc;
 }
 
 // 0〜1 を等分した中点での f の平均
@@ -104,9 +121,10 @@ function mean(f) {
   return sum / 64;
 }
 
-// 一番下の紙が下を向く角度。up の間に上がった高さを、残りの down の間にちょうど下りて表紙に着く
-function landingDip(angle, up, down) {
-  const height = up * mean(t => Math.sin(angle * (1 - t) ** 2));
+// 一番下の紙が下を向く角度。丸みと up の間に上がった高さを、残りの down の間にちょうど下りて表紙に着く
+function landingDip({ depart, angle, round, up, down }) {
+  const height = round * mean(t => Math.sin(angle + (depart - angle) * (1 - t) ** ROUND_EASE)) +
+    up * mean(t => Math.sin(angle * (1 - t) ** 2));
   let low = 0;
   let high = Math.PI / 2;
   for (let i = 0; i < 40; i++) {
@@ -117,22 +135,25 @@ function landingDip(angle, up, down) {
   return (low + high) / 2;
 }
 
-// 一番下の紙の、根元からの長さ s の所の向き。angle で出て、up の先で水平になり、down の間だけ下を向いて表紙に着く
-function bottomHeading({ angle, up, down, dip }, s) {
-  if (!(angle > 0)) return 0;
-  if (s < up) return angle * (1 - s / up) ** 2;
-  return s < up + down ? -dip * Math.sin(Math.PI * (s - up) / down) ** 2 : 0;
+// 一番下の紙の、根元からの長さ s の所の向き。
+// round の間に depart から angle へ丸く寝て、up の先で水平になり、down の間だけ下を向いて表紙に着く
+function bottomHeading({ depart, angle, round, up, down, dip }, s) {
+  if (s < round) return angle + (depart - angle) * (1 - s / round) ** ROUND_EASE;
+  const rest = s - round;
+  if (rest < up) return angle * (1 - rest / up) ** 2;
+  return rest < up + down ? -dip * Math.sin(Math.PI * (rest - up) / down) ** 2 : 0;
 }
 
 // 開き具合で決まるもの: 一番下の紙(x, y は位置、nx, ny は上向きの法線。根元からの長さ INTEGRATION_STEP ごと)、
 // 紙が綴じ目の面から出る向き depart と平行な紙につながる向き join、小口の位置
+// (rounded: 一番下の紙の丸みがあるとき。丸みは一番下の紙が受け持ち、根元は sheetLine のやり方で平行な紙につなぐ)
 function openShape(dims, open) {
   const arc = pageArc(dims, open);
   const count = Math.ceil((dims.pageW + 0.25) / INTEGRATION_STEP) + 1;
   const curve = {
     count, x: new Float64Array(count), y: new Float64Array(count),
     nx: new Float64Array(count), ny: new Float64Array(count),
-    depart: arc.depart, join: arc.angle
+    depart: arc.depart, join: arc.round > 0 ? arc.depart : arc.angle, rounded: arc.round > 0, halfT: dims.halfT, roundSteps: arc.round / INTEGRATION_STEP
   };
   for (let i = 0; i < count; i++) {
     const th = bottomHeading(arc, i * INTEGRATION_STEP);
@@ -173,23 +194,70 @@ function segmentAt(heights, height) {
   return i;
 }
 
+// 紙の根元 (ax, ay) から、下から height の高さの平行な紙へまっすぐ向かうと、紙の向きより下を向く(つないだ先で上へ折れ返る)
+// ときは、根元から平行な紙に引いた接線の接点を返す(曲線の刻みの番号)。綴じ目の面が束の厚みより長い、薄い側の束で起きる。
+// 接点は丸みの範囲で探し、そこまでになければ丸みの終わりにする
+function tangentStart(curve, ax, ay, height) {
+  const last = Math.min(curve.count - 1, Math.ceil(curve.roundSteps));
+  let before = 0;
+  for (let i = 0; i <= last; i++) {
+    // 根元から見た方向が紙の向きより上なら正、下なら負
+    const side = (curve.x[i] + height * curve.nx[i] - ax) * curve.nx[i] + (curve.y[i] + height * curve.ny[i] - ay) * curve.ny[i];
+    if (side >= -1e-6) return i === 0 ? 0 : i - 1 + before / (before - side);
+    before = side;
+  }
+  return last;
+}
+
+// 下から height の高さの紙が、平行な紙につながる所(曲線の刻みの番号)。薄い側は接点まで、厚い側は急な向きに出るぶん先へ送る。
+// どの高さの紙も同じ割合でずらし、閉じるにつれて 0 になる
+function joinStart(curve, root, stackT, height) {
+  const v = height / Math.max(stackT, 1e-6);
+  const gap = Math.hypot(stackT * curve.nx[0] - root.x, stackT * curve.ny[0] - root.y);
+  const thick = v * THICK_REACH * Math.max(0, stackT - curve.halfT) / INTEGRATION_STEP;
+  return (tangentStart(curve, v * root.x, v * root.y, height) || thick) * Math.min(1, gap / JOIN_GAP);
+}
+
+// 曲線の刻みの番号 index(小数)の所の向き
+function headingAt(curve, index) {
+  return Math.atan2(-valueAt(curve.nx, index), valueAt(curve.ny, index));
+}
+
 // 下から height の高さの紙の折れ線を line(x, y の順に並べる)に作る。root は一番上の紙の根元。
-// 綴じ目の面の上の、高さの割合の所から depart の向きに出て、丸く曲がって、一番下の紙から height 離れた平行な紙につながる
+// 綴じ目の面の上の、高さの割合の所から出て、一番下の紙から height 離れた平行な紙につながる。
+// 返り値は、平行な紙の始まり(曲線の刻みの番号)
 function sheetLine(curve, root, stackT, height, line) {
   const v = height / Math.max(stackT, 1e-6);
-  // 根元の丸み(3次ベジェ)。a は綴じ目の面の上の根元、b は平行な紙の始まり(角から法線の向きに height)
+  // 根元の曲線(3次ベジェ)。a は綴じ目の面の上の根元、b は平行な紙につながる点。
+  // 丸みがあるとき:
+  //  - 中央の厚みでは、面からまっすぐ出て、そのまま平行な紙の始まりにつながる
+  //  - 薄い側では、根元から平行な紙へ引いた接線の接点につなぐ
+  //  - 厚い側では、急な向き(面に沿わない向き)に出るので、つなぐ所を先へ送って一つの曲がりにする
   const ax = v * root.x;
   const ay = v * root.y;
-  const bx = height * curve.nx[0];
-  const by = height * curve.ny[0];
-  const handle = Math.max(
+  const start = curve.rounded && height > 0 ? joinStart(curve, root, stackT, height) : 0;
+  const bx = valueAt(curve.x, start) + height * valueAt(curve.nx, start);
+  const by = valueAt(curve.y, start) + height * valueAt(curve.ny, start);
+  const chord = Math.hypot(bx - ax, by - ay);
+  let from = curve.depart;
+  let to = curve.join;
+  let handle = Math.max(
     4 / 3 * Math.tan(Math.abs(curve.depart - curve.join) / 4) * (Math.hypot(ax, ay) + height) / 2, // 円弧に近い曲がり
-    Math.hypot(bx - ax, by - ay) / 3
+    chord / 3
   );
-  const cx = ax + handle * Math.cos(curve.depart);
-  const cy = ay + handle * Math.sin(curve.depart);
-  const dx = bx - handle * Math.cos(curve.join);
-  const dy = by - handle * Math.sin(curve.join);
+  if (curve.rounded) {
+    const direct = Math.atan2(by - ay, bx - ax);
+    const heading = headingAt(curve, start);
+    to = heading;
+    from = direct > heading ? Math.max(direct, straightAngle(root, stackT)) : direct;
+    handle = chord / (3 * Math.cos((from - to) / 4) ** 2); // 円弧に近い曲がり
+  }
+  const cx = ax + handle * Math.cos(from);
+  const cy = ay + handle * Math.sin(from);
+  // まっすぐ向かうときは、b の手前で根元より後ろ(綴じ目の向こう側)へ回り込まない長さにする
+  const back = curve.rounded && Math.cos(to) > 0.01 ? Math.min(handle, Math.max(0, bx - ax) / Math.cos(to)) : handle;
+  const dx = bx - back * Math.cos(to);
+  const dy = by - back * Math.sin(to);
   for (let i = 0; i < ROOT_SAMPLES; i++) {
     const t = i / ROOT_SAMPLES;
     const m = 1 - t;
@@ -197,10 +265,12 @@ function sheetLine(curve, root, stackT, height, line) {
     line[i * 2 + 1] = m * m * m * ay + 3 * m * m * t * cy + 3 * m * t * t * dy + t * t * t * by;
   }
   for (let i = 0; i < curve.count; i++) {
+    const at = Math.min(curve.count - 1, start + i);
     const j = (ROOT_SAMPLES + i) * 2;
-    line[j] = curve.x[i] + height * curve.nx[i];
-    line[j + 1] = curve.y[i] + height * curve.ny[i];
+    line[j] = valueAt(curve.x, at) + height * valueAt(curve.nx, at);
+    line[j + 1] = valueAt(curve.y, at) + height * valueAt(curve.ny, at);
   }
+  return start;
 }
 
 const stepLength = (line, i) => Math.hypot(line[i * 2 + 2] - line[i * 2], line[i * 2 + 3] - line[i * 2 + 1]);
@@ -275,32 +345,39 @@ function valueAt(values, index, stride = 1, offset = 0) {
 function makeProfile(dims, open, stackT) {
   const curve = memo(`c|${dimsKey(dims)}|${open}`, () => openShape(dims, open));
   const root = sheetBase(dims, open, stackT);
-  const line = new Float64Array((ROOT_SAMPLES + curve.count) * 2);
   const heights = Array.from({ length: SHEET_ROWS + 1 }, (_, k) => stackT * k / SHEET_ROWS);
 
-  // それぞれの紙の終わり(平行な部分の、曲線の刻みの番号)。小口の面までで、調べた高さの間でも pageW を超えない
-  const ends = heights.map(height => {
-    sheetLine(curve, root, stackT, height, line);
+  // それぞれの紙の折れ線と、平行な部分の始まりと終わり(曲線の刻みの番号)。
+  // 終わりは小口の面までで、調べた高さの間でも pageW を超えない
+  const rows = heights.map(height => {
+    const line = new Float64Array((ROOT_SAMPLES + curve.count) * 2);
+    const start = sheetLine(curve, root, stackT, height, line);
     const end = Math.min(indexAtX(line, curve.edgeX - curve.edgeSlope * height), indexAtLength(line, dims.pageW));
-    return end - ROOT_SAMPLES;
+    return { line, start, end: start + end - ROOT_SAMPLES };
   });
 
-  // 長さ方向の位置は一番上の紙の長さで決めて、ほかの紙は対応する点をとる: 根元の丸みでは相似形の同じ所、
-  // 平行な部分では同じ法線の上(小口に向かって、それぞれの紙の終わりへずらす)。点がそろうので、側面の縞が折れない
-  const topEnd = ends[SHEET_ROWS];
-  sheetLine(curve, root, stackT, stackT, line);
-  const indices = evenIndices(line, lengthToIndex(line, ROOT_SAMPLES + topEnd));
+  // 長さ方向の位置は一番上の紙の長さで決めて、ほかの紙は対応する点をとる。
+  // 一番上の紙の根元の曲線の区間は、同じ所までの区間(自分の根元の曲線と、平行な紙の残り)を同じ割合で分け、
+  // その先は、平行な部分の終わりまでを同じ割合で分ける(同じ法線の上に近く、点がそろうので、側面の縞が折れない)
+  const top = rows[SHEET_ROWS];
+  const run = top.end - top.start;
+  const total = lengthToIndex(top.line, ROOT_SAMPLES + run);
+  const rootLength = lengthToIndex(top.line, ROOT_SAMPLES);
+  const indices = evenIndices(top.line, total);
   const sheets = heights.map((height, row) => {
+    const { line, start, end } = rows[row];
+    const own = lengthToIndex(line, ROOT_SAMPLES + Math.max(0, top.start - start));
     const x = new Float64Array(SHEET_SAMPLES + 1);
     const y = new Float64Array(SHEET_SAMPLES + 1);
     indices.forEach((index, k) => {
       const s = index - ROOT_SAMPLES;
       if (s <= 0) {
-        const scale = row / SHEET_ROWS;
-        x[k] = scale * valueAt(line, index, 2, 0);
-        y[k] = scale * valueAt(line, index, 2, 1);
+        const along = rootLength > 0 ? Math.min(1, total * k / SHEET_SAMPLES / rootLength) : 0;
+        const at = indexAtLength(line, along * own);
+        x[k] = valueAt(line, at, 2, 0);
+        y[k] = valueAt(line, at, 2, 1);
       } else {
-        const at = s + (ends[row] - topEnd) * s / topEnd;
+        const at = top.start + s * (end - top.start) / run;
         x[k] = valueAt(curve.x, at) + height * valueAt(curve.nx, at);
         y[k] = valueAt(curve.y, at) + height * valueAt(curve.ny, at);
       }

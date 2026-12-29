@@ -21,6 +21,12 @@ export function smooth01(from, to, x) {
   return k * k * (3 - 2 * k);
 }
 
+// 紙が綴じ目から立ち上がる角度(ラジアン)。amount(スライダー)0 で 18 度、0.62(初期値)で約 34 度、0.85 で 40 度、1 で 62 度
+function riseAngle(amount) {
+  const degrees = amount <= 0.85 ? 18 + 22 * amount / 0.85 : 40 + 22 * (amount - 0.85) / 0.15;
+  return degrees * Math.PI / 180;
+}
+
 export function getBookDims() {
   let w = 2.05;
   let h = 2.75;
@@ -52,8 +58,6 @@ export function getBookDims() {
   }
   const minT = halfT - pageThick * flips * 0.5;
   const maxT = halfT + pageThick * flips * 0.5;
-  // 綴じ目の盛り上がりの高さ。ページの厚みには依らない(本の中心の高さが変わらない)
-  const seamY = t * STACK_MIN_FRAC * 0.78;
   const coverThick = 0.085;
   const spineFullW = t + coverThick * 2;
   // 背表紙の面(綴じ目の中心)から、表紙の内側の縁までの距離。背表紙と一緒に回るので、開閉で変わらない
@@ -66,12 +70,19 @@ export function getBookDims() {
   // 開き切ったときに残る、表紙どうしの傾き(度。0 は完全に平らに開く)。背表紙の面から見ると、左右の表紙が半分ずつ持ち上がる
   const tiltDeg = Math.max(0, Math.min(40, Number.isFinite(state.openTilt) ? state.openTilt : 12));
   const restFold = tiltDeg * 0.5 * Math.PI / 180;
-  // 一番下の紙の弧が表紙に着くまでの長さと、紙が綴じ目の面から出る角度(面に直角の向きが 1)。どちらか 0 なら底は平ら
+  // 一番下の紙の弧が表紙に着くまでの長さ(0 なら底は平ら)と、紙が綴じ目から立ち上がる角度(riseAngle)
   const hollowLength = Math.max(0, Math.min(1, Number.isFinite(state.hollowLength) ? state.hollowLength : 0.9));
-  const hollowAngle = Math.max(0, Math.min(1, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.85));
+  const hollowAngle = Math.max(0, Math.min(1, Number.isFinite(state.hollowAngle) ? state.hollowAngle : 0.62));
   // めくる紙の根元のしなり(0 は板のまま回る 〜 1 は根元が束の面に沿って寝てから立ち上がる。形は book/curves.js)
   const turnBend = Math.max(0, Math.min(1, Number.isFinite(state.turnBend) ? state.turnBend : 0.6));
   const pageCount = pageThick > 0 ? flips + 2 * baseLeaves : 0;
+  // 綴じ目の盛り上がりの高さ。開き切ったとき、紙が束の厚みを保ったまま、綴じ目の面からまっすぐ riseAngle で立ち上がる高さにする
+  // (なだらかにするほど綴じ目の谷が浅くなる)。薄い側の束の上面より高くならないように抑える。ページをめくっても変わらない
+  // 綴じ目が片側に寄る(fan)と、厚い側の束は綴じ目の面より厚くなる。急に立ち上げると根元が後ろへはみ出すので、角度を抑える
+  const faceRatio = 1 - Math.cos(restFold) * fan * (1 - halfT / maxT); // 厚い側の束の、綴じ目の面の長さ ÷ 束の厚み
+  const rise = Math.min(riseAngle(hollowAngle), Math.asin(faceRatio) - 5 * Math.PI / 180);
+  const lean = Math.tan(Math.max(0, Math.PI / 2 - restFold - rise) / 2);
+  const seamY = Math.min(halfT * lean, minT * 0.8) / (1 - Math.sin(restFold));
   return { w, h, t, halfT, minT, maxT, seamY, coverThick, spineFullW, gutter, closedPageW, pageW, pageH, fan, restFold, hollowLength, hollowAngle, turnBend, pageThick, baseLeaves, pageCount };
 }
 

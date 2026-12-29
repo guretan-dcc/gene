@@ -241,10 +241,10 @@ export function buildBook() {
   // 画面には、左右の束を1つにまとめたメッシュを出す(一番上の紙の根元を左右で同じ位置の頂点にそろえる。book/seam.js)。
   // 材質は左右の束と同じものを使うので、縞や色の差し替えはそのまま効く。
   // 元の LeftPageStack / RightPageStack は、書き出し(シェイプキー付き GLB)用に形を更新し続けるが、画面には出さない。
-  // 束の材質: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 綴じ目の下の空洞の仕切り]
+  // 束の材質: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 綴じ目の下の空洞の仕切り(背表紙の内側に見えるよう表紙の色)]
   rig.pageStackMesh = new THREE.Mesh(
     buildPageStackGeometry(leftBlockGeo, rightBlockGeo),
-    [leftBlockMats[0], leftBlockMats[2], rightBlockMats[0], rightBlockMats[2], leftBlockMats[2]]
+    [leftBlockMats[0], leftBlockMats[2], rightBlockMats[0], rightBlockMats[2], coverMat]
   );
   rig.pageStackMesh.name = 'PageStacks';
   rig.spineRig.add(rig.pageStackMesh);
