@@ -89,7 +89,7 @@ const TURN_REST_LIFT = PAGE_SURFACE_LIFT + TURN_SURFACE_CLEARANCE;
 // 紙を谷の高さより上に収めれば、紙は束の中か谷の上にあり、束の下の空洞へはみ出さない
 const TURN_ROOT_FLOOR = -0.0008;
 // 側面の縞は、紙1枚の厚みの間に縞1本分(テクスチャは縞が 16 本)
-const TURN_EDGE_V = 1 / 16;
+export const TURN_EDGE_V = 1 / 16;
 // 束の上に載っているとき、紙の天地の端の面が束の側面と同じ平面にならないよう、紙の高さを両側から少しだけ詰める
 const TURN_Z_INSET = 0.0015;
 

@@ -71,9 +71,9 @@ export function applyPageStack(dims, open) {
     rig.rightEdgeTex.repeat.set(1, Math.max(0.05, rightT / (16 * stripe)));
   }
 
-  // 見出しタブを束の端に合わせる。紙が空中にある間は、めくる紙に付いているタブを、紙といっしょに動かす(book/tab-ride.js)
+  // 見出しタブを束の端に合わせる。めくっている間は、めくる紙に付いているタブを、紙といっしょに動かす(book/tab-ride.js)
   const tabSpreads = getTabSpreads(state.spreads);
-  const turning = turn && turn.p > 0 && turn.p < 1 && rig.turningFrontMesh && rig.turningBackMesh
+  const turning = turn && rig.turningFrontMesh && rig.turningBackMesh
     ? getTurningTab(tabSpreads, stack.turnBase)
     : -1;
   rig.tabMeshes.forEach((pair, i) => {

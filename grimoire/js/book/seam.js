@@ -3,13 +3,16 @@
 //    めくる紙は、根元まで元の厚みのまま(細くしない)。左の紙面の根元は紙の表の面の根元の角、右の紙面の根元は裏の面の根元の角と、
 //    同じ位置の頂点になる。だから合わせ目に隙間ができない。
 //    紙が束に載る前後は、根元を束の一番上の紙1枚ぶんの位置へ寄せて、束の紙の1枚に見えるようにする(束の中へもぐらせない)。
-//    めくり 0% と 100% では、表と裏の根元を、静止しているときの綴じ目の1点にまとめる(段差を作らない)
+//  - めくり始め・終わりに見た目が飛ばないように、めくり 0% と 100% のめくる紙は、めくる前・めくった後の束の
+//    一番上の1枚とぴったり同じ形にし、残る束はその1枚を抜き出しただけの形にする。
+//    残った束の紙の並びは、紙が空中にある間に、その厚みの束のいつもの形へ少しずつ組み替える
 //  - PageStacks: 左右の束を1つのメッシュにまとめたもの。一番上の紙の根元は、左右の紙面の根元と同じ位置の頂点にする。
 //    綴じ目の下の空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、空洞の真ん中に仕切りを1枚置く
 // 画面にだけ出す。書き出し(GLB)は、左右別々の紙面・束と、めくる紙(シェイプキー付き)をそのまま書き出す(export/models.js)
-import { foldAngle, stackProfile, stackPoint, seamRoots } from './stack.js';
-import { PAGE_SURFACE_LIFT, turnSlabThickness } from './geometry.js';
+import { foldAngle, stackProfile, stackPoint, seamRoots, valleyPoint } from './stack.js';
+import { PAGE_SURFACE_LIFT, TURN_EDGE_V } from './geometry.js';
 import { leafShapeOffset } from './curves.js';
+import { smooth01 } from './dimensions.js';
 
 // 根元の頂点とみなす u の上限(u = 0 が根元)
 const ROOT_U = 1e-6;
@@ -18,6 +21,11 @@ const TOP_V = 1 - 1e-6;
 const BOTTOM_V = 1e-6;
 // 左右の根元の間にすき間があくとき、根元を真ん中へ寄せる範囲(根元からの長さの割合)
 const PULL_U = 0.1;
+// 紙を抜き出した束を、その厚みの束のいつもの形へ組み替える、めくりの進み p の範囲(右は組み替え、左は逆に、紙が入る形へ)
+const RIGHT_SETTLE = [0.15, 0.65];
+const LEFT_SETTLE = [0.35, 0.85];
+// めくる紙を、抜き出した1枚の形にぴったり重ねる直しが消えるまでの、めくりの進み
+const SEAT_RANGE = 0.3;
 // BoxGeometry の面の順(+X, -X, +Y, -Y, +Z, -Z)のうち、上面と底面(紙の色)
 const TOP_BOTTOM_FACES = new Set([2, 3]);
 // 画面の束は、上端を紙面(PAGE_SURFACE_LIFT だけ浮いている)の高さまで持ち上げる。
@@ -41,47 +49,115 @@ function seamPull(dims, open, leftT, rightT) {
 
 const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
 
-/**
- * 束の根元の縁(一番上の紙の根元から、表紙の角まで)の上の点 [x, y](背表紙の座標系。placeInSpine と同じ計算)。
- * depth は一番上の紙の根元から下りる厚み(0 なら根元そのもの)。lift は紙面の浮き。
- */
-function rootLinePoint(dims, open, dir, stackT, depth, lift) {
+// 束の厚みの輪郭 profile の束の、下から v の割合の紙の、根元から u の点(背表紙の座標系)。y には up を足す
+function spinePoint(dims, open, dir, profile, u, v, up) {
   const fold = foldAngle(dims, open);
   const cos = Math.cos(fold);
   const s = dir * Math.sin(fold);
-  const p = stackPoint(stackProfile(dims, open, stackT), dir, 0, Math.max(0, 1 - depth / stackT));
-  return [dir * dims.gutter + p.x * cos - (p.y + lift) * s, p.x * s + (p.y + lift) * cos];
+  const p = stackPoint(profile, dir, u, v);
+  return [dir * dims.gutter + p.x * cos - (p.y + up) * s, p.x * s + (p.y + up) * cos];
 }
 
 // 束の厚みが leftT / rightT で静止しているときの、綴じ目の点 [x, y]。左右の一番上の紙の根元の中点
 function restSeamPoint(dims, open, leftT, rightT, lift) {
-  const a = rootLinePoint(dims, open, -1, leftT, 0, lift);
-  const b = rootLinePoint(dims, open, 1, rightT, 0, lift);
+  const a = spinePoint(dims, open, -1, stackProfile(dims, open, leftT), 0, 1, lift);
+  const b = spinePoint(dims, open, 1, stackProfile(dims, open, rightT), 0, 1, lift);
   return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+}
+
+// profile の束の一番上の紙の根元を、点 meet へ寄せる量
+function rootPull(dims, open, dir, profile, meet) {
+  const root = spinePoint(dims, open, dir, profile, 0, 1, PAGE_SURFACE_LIFT);
+  return { x: meet[0] - root[0], y: meet[1] - root[1] };
+}
+
+/**
+ * 束の片側の形(placeInSpine に渡す)。[{ profile, cut, pull, k }] を k(和は 1)の割合で混ぜる。
+ *   profile  形を決める束の厚みの輪郭(stack.js の stackProfile)
+ *   cut      下から何割の高さまでを残すか(1 ならそのまま)
+ *   pull     profile の一番上の紙の根元を、綴じ目へ寄せる量(寄せないときは 0)
+ * めくっていないときは、厚み stackT の束そのもの。めくっている間は、めくる紙を抜き出した束の形と、
+ * 残りの厚みの束のいつもの形を、めくりの進みに合わせて混ぜる(右はめくり始め、左はめくり終わりが抜き出した形)。
+ */
+function sideShape(dims, open, dir, stackT, turnState) {
+  const part = (thickness, cut, meet, k) => {
+    const profile = stackProfile(dims, open, thickness);
+    return { profile, cut, pull: meet ? rootPull(dims, open, dir, profile, meet) : NO_SHIFT, k };
+  };
+  if (!turnState || turnState.turnBase === null) return [part(stackT, 1, null, 1)];
+  const h = dims.pageThick;
+  const leftBase = turnState.leftT;
+  const rightBase = dims.t - leftBase; // めくる前の右の束の厚み
+  const p = turnState.turnP;
+  const whole = dir > 0 ? rightBase : leftBase + h; // 抜き出す前の束の厚み
+  const rest = dir > 0 ? rightBase - h : leftBase;  // 抜き出した残りの厚み
+  const sliced = dir > 0 ? 1 - smooth01(RIGHT_SETTLE[0], RIGHT_SETTLE[1], p) : smooth01(LEFT_SETTLE[0], LEFT_SETTLE[1], p);
+  const parts = [];
+  if (sliced > 0) {
+    const meet = dir > 0
+      ? restSeamPoint(dims, open, leftBase, rightBase, PAGE_SURFACE_LIFT)
+      : restSeamPoint(dims, open, leftBase + h, rightBase - h, PAGE_SURFACE_LIFT);
+    parts.push(part(whole, rest / whole, meet, sliced));
+  }
+  if (sliced < 1) parts.push(part(rest, 1, null, 1 - sliced));
+  return parts;
 }
 
 /**
  * めくる紙を束の一番上の1枚とみなすときの、根元の角(表の面側 front と裏の面側 back)。
- * 右に載っている側では、表の角が綴じ目、裏の角が右の束の根元の縁を紙の厚みだけ下りた所。左に載っている側では逆。
- * turnState.leafLayer がないとき(めくり 0% と 100%)は、どちらも静止しているときの綴じ目の1点。
+ * 右の束の側では、表の角がめくる前の綴じ目、裏の角が右の束(紙を抜き出した束)の根元。
+ * 左の束の側では、表の角が左の束の根元、裏の角がめくった後の綴じ目。roots は左右の束の根元の位置。
  */
-function layerCorners(dims, open, turnState, lift) {
-  const { leafLayer, leafLeftT, leafRightT } = turnState;
-  if (!leafLayer) {
-    const point = restSeamPoint(dims, open, leafLeftT, leafRightT, lift);
-    return { front: point, back: point };
-  }
-  const { onLeft, leftT, rightT } = leafLayer;
-  const top = restSeamPoint(dims, open, leftT, rightT, lift);
-  const depth = turnSlabThickness(dims);
-  return onLeft
-    ? { front: rootLinePoint(dims, open, -1, leftT, depth, lift), back: top }
-    : { front: top, back: rootLinePoint(dims, open, 1, rightT, depth, lift) };
+function layerCorners(dims, open, turnState, roots, lift) {
+  const { onLeft, leftT, rightT } = turnState.leafLayer;
+  const seam = restSeamPoint(dims, open, leftT, rightT, lift);
+  return onLeft ? { front: roots.left, back: seam } : { front: seam, back: roots.right };
+}
+
+/**
+ * めくる紙が束に載っているとき(p=0 は右の束、p=1 は左の束)に、抜き出した1枚の形にぴったり重ねるための直し。
+ * weight はその直しを掛ける割合(載っているときは 1、SEAT_RANGE ぶん離れると 0)。
+ */
+function leafSeats(dims, open, turnState) {
+  const h = dims.pageThick;
+  const leftBase = turnState.leftT;
+  const rightBase = dims.t - leftBase;
+  const p = turnState.turnP;
+  const seat = (dir, thickness, cut, leftT, rightT, weight) => {
+    const profile = stackProfile(dims, open, thickness);
+    return {
+      dir,
+      profile,
+      cut, // 束の厚みの中で、紙の下の面がある高さの割合
+      pull: rootPull(dims, open, dir, profile, restSeamPoint(dims, open, leftT, rightT, PAGE_SURFACE_LIFT)),
+      topFace: dir > 0 ? 0 : 1, // 上になる面(右の束では表、左の束では裏)
+      valley: valleyPoint(dims, open, leftT, rightT),
+      offset: leafShapeOffset(dims, open, leftT, rightT, dir > 0 ? 0 : 1),
+      weight
+    };
+  };
+  const seats = [];
+  const atRight = 1 - smooth01(0, SEAT_RANGE, p);
+  const atLeft = smooth01(1 - SEAT_RANGE, 1, p);
+  if (atRight > 0) seats.push(seat(1, rightBase, (rightBase - h) / rightBase, leftBase, rightBase, atRight));
+  if (atLeft > 0) seats.push(seat(-1, leftBase + h, leftBase / (leftBase + h), leftBase + h, rightBase - h, atLeft));
+  return seats;
+}
+
+// めくる紙の側面の縞の上下を、束の縞と同じ向きにする(右の束の側では表の面が上、左の束の側では裏の面が上)
+function setEdgeRows(geo, part, frontUp) {
+  if (part.frontUp === frontUp) return;
+  part.frontUp = frontUp;
+  const uv = geo.attributes.uv;
+  const { face } = part.mesh.geometry.userData.turn;
+  for (let i = 0; i < part.count; i++) uv.setY(part.offset + i, (face[i] === 0) === frontUp ? TURN_EDGE_V : 0);
+  uv.needsUpdate = true;
 }
 
 /**
  * 表紙の座標系の束の頂点(u, v)を、背表紙の座標系(本の骨組み spineRig の中)に直して pos に書く。
  * 表紙の回転と中心の位置は pose.js の updateBookPose と同じ(左の表紙は -fold、右は +fold だけ回る)。
+ * 束の形 shape は sideShape の返す値。
  *
  * めくる紙が空中にある間は、左右の根元を、めくる紙の根元の角に合わせて動かす(shift: 根元の動かす量)。
  * 動かすのは根元の近くだけ。動かす量は、根元(u = 0)で最大、u = PULL_U で 0、
@@ -90,20 +166,28 @@ function layerCorners(dims, open, turnState, lift) {
  * raise: 上ほど大きく持ち上げる量(一番下は動かさない)。
  * rim: 側面の上の縁の頂点の印(添字は offset を足した番号)。持ち上げる間は、raise ではなく紙面の高さまで持ち上げる。
  */
-function placeInSpine(pos, offset, stack, dir, dims, open, stackT, shift, raise = 0, rim = null) {
+function placeInSpine(pos, offset, stack, dir, dims, open, shape, shift, raise = 0, rim = null) {
   const fold = foldAngle(dims, open);
   const cos = Math.cos(fold);
   const s = dir * Math.sin(fold);
-  const profile = stackProfile(dims, open, stackT);
   const pivotX = dir * dims.gutter; // 表紙の軸(背表紙の端)
   for (let i = 0; i < stack.u.length; i++) {
-    const p = stackPoint(profile, dir, stack.u[i], stack.v[i]);
-    const up = raise && rim && rim[offset + i] ? PAGE_SURFACE_LIFT : raise * stack.v[i];
-    const y = p.y + stack.lift + up;
+    const u = stack.u[i];
+    const v = stack.v[i];
+    const up = raise && rim && rim[offset + i] ? PAGE_SURFACE_LIFT : raise * v;
+    const near = u < PULL_U ? 1 - u / PULL_U : 0;
+    let x = shift.x * v * near;
+    let y = shift.y * v * near;
+    for (const part of shape) {
+      const height = v * part.cut;
+      const p = stackPoint(part.profile, dir, u, height);
+      const py = p.y + stack.lift + up;
+      x += (pivotX + p.x * cos - py * s + part.pull.x * height * near) * part.k;
+      y += (p.x * s + py * cos + part.pull.y * height * near) * part.k;
+    }
     const k = (offset + i) * 3;
-    const weight = stack.u[i] < PULL_U ? stack.v[i] * (1 - stack.u[i] / PULL_U) : 0;
-    pos[k] = pivotX + p.x * cos - y * s + shift.x * weight;
-    pos[k + 1] = p.x * s + y * cos + shift.y * weight;
+    pos[k] = x;
+    pos[k + 1] = y;
     pos[k + 2] = stack.z[i];
   }
 }
@@ -188,16 +272,21 @@ export function buildPageSurfaceGeometry(leftGeo, rightGeo, leaf) {
 export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnState) {
   const { left, right, nL, roots, leaf } = geo.userData.seam;
   const pos = geo.attributes.position.array;
-  // まず、動かさない形に並べて、左右の根元の元の位置を知る
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT);
+  const shapes = [sideShape(dims, open, -1, leftT, turnState), sideShape(dims, open, 1, rightT, turnState)];
+  // まず、根元を動かさない形に並べて、左右の根元の元の位置を知る
+  placeInSpine(pos, 0, left, -1, dims, open, shapes[0], NO_SHIFT);
+  placeInSpine(pos, nL, right, 1, dims, open, shapes[1], NO_SHIFT);
 
   let corners = null;
   geo.groups.slice(2).forEach((group, n) => { group.count = leaf && leaf.group.visible ? leaf.lengths[n] : 0; });
   if (leaf && leaf.group.visible) {
     const { leafLeftT, leafRightT, turnP } = turnState;
     const offset = leafShapeOffset(dims, open, leafLeftT, leafRightT, turnP);
-    corners = placeTurningLeaf(pos, leaf, layerCorners(dims, open, turnState, left.lift), turnState.rootWeight, offset);
+    const [a, b] = roots[0];
+    const base = { left: [pos[a * 3], pos[a * 3 + 1]], right: [pos[b * 3], pos[b * 3 + 1]] };
+    corners = placeTurningLeaf(pos, dims, open, leaf, layerCorners(dims, open, turnState, base, left.lift),
+      turnState.rootWeight, offset, leafSeats(dims, open, turnState));
+    setEdgeRows(geo, leaf.parts[2], turnP < 0.5);
   }
 
   let shiftL;
@@ -213,8 +302,8 @@ export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnSt
       shiftL = { x: mid[0] - pos[a * 3], y: mid[1] - pos[a * 3 + 1] };
       shiftR = { x: mid[0] - pos[b * 3], y: mid[1] - pos[b * 3 + 1] };
     }
-    placeInSpine(pos, 0, left, -1, dims, open, leftT, shiftL);
-    placeInSpine(pos, nL, right, 1, dims, open, rightT, shiftR);
+    placeInSpine(pos, 0, left, -1, dims, open, shapes[0], shiftL);
+    placeInSpine(pos, nL, right, 1, dims, open, shapes[1], shiftR);
     // 根元の頂点を、同じ位置の値にそろえる(位置の値が完全に同じになる)
     for (const [i, j] of roots) {
       const front = corners ? corners.front : [pos[i * 3], pos[i * 3 + 1]];
@@ -230,23 +319,24 @@ export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnSt
   geo.computeVertexNormals();
   if (geo.computeBoundingSphere) geo.computeBoundingSphere();
   const rootOf = i => [pos[i * 3], pos[i * 3 + 1]];
-  return { left: roots.length ? rootOf(roots[0][0]) : null, right: roots.length ? rootOf(roots[0][1]) : null, corners };
+  return { left: roots.length ? rootOf(roots[0][0]) : null, right: roots.length ? rootOf(roots[0][1]) : null, corners, shapes };
 }
 
 /**
  * めくる紙(表・裏・側面)の頂点を、今の形(シェイプキーの重みと位置から、親のグループの位置まで)で pos に書く。
  * shapeOffset(u) は、束の厚みによる紙の形の差(curves.js の leafShapeOffset)。根元(u = 0)では 0。
+ * seats(leafSeats)は、束に載っている形にぴったり重ねる直し。
  * 根元は、weight = 1 ならめくる紙そのものの根元(表と裏が元の厚みだけ離れる)、0 なら target.front / target.back の位置で、
  * 間はその割合で混ぜる。
  * 根元の角(表の面側と裏の面側)の位置を返す。
  * 側面(根元の面を含む)の根元の頂点は、表の面・裏の面の根元と、完全に同じ値にそろえる。
  */
-function placeTurningLeaf(pos, leaf, target, weight, shapeOffset) {
+function placeTurningLeaf(pos, dims, open, leaf, target, weight, shapeOffset, seats) {
   leaf.group.updateMatrix();
   const e = leaf.group.matrix.elements;
-  leaf.parts.forEach(({ mesh, offset, count, base, targets }) => {
+  leaf.parts.forEach(({ mesh, offset, count, base, targets }, n) => {
     const weights = mesh.morphTargetInfluences;
-    const { u } = mesh.geometry.userData.turn;
+    const { u, face } = mesh.geometry.userData.turn;
     for (let i = 0; i < count; i++) {
       const bx = base[i * 3];
       const by = base[i * 3 + 1];
@@ -266,6 +356,22 @@ function placeTurningLeaf(pos, leaf, target, weight, shapeOffset) {
       pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12] + dx;
       pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13] + dy;
       pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+
+      for (const seat of seats) {
+        // この頂点の、束に載っているときの位置(目標)と、直す前の位置(p=0 は基準の形、p=1 は最後のシェイプキー)との差
+        const side = face ? face[i] : n;
+        const height = side === seat.topFace ? 1 : seat.cut;
+        const near = u[i] < PULL_U ? 1 - u[i] / PULL_U : 0;
+        const at = spinePoint(dims, open, seat.dir, seat.profile, u[i], height, PAGE_SURFACE_LIFT);
+        const flat = seat.dir > 0 ? base : targets[targets.length - 1];
+        const [ox, oy] = seat.offset(u[i]);
+        const fx = flat[i * 3] + seat.valley.x + ox;
+        const fy = flat[i * 3 + 1] + seat.valley.y + oy;
+        const fz = flat[i * 3 + 2];
+        pos[k] += (at[0] + seat.pull.x * height * near - fx) * seat.weight;
+        pos[k + 1] += (at[1] + seat.pull.y * height * near - fy) * seat.weight;
+        pos[k + 2] += (Math.sign(bz) * dims.pageH * 0.5 - fz) * seat.weight;
+      }
     }
   });
   // 根元の角: 表の面の根元(左の紙面の側)と、裏の面の根元(右の紙面の側)
@@ -377,14 +483,15 @@ export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
   const target = [seam && seam.left ? seam.left : [pull.x, pull.y], seam && seam.right ? seam.right : [pull.x, pull.y]];
 
   const raise = seamOptions.stackTopRaise;
+  const shapes = seam ? seam.shapes : [sideShape(dims, open, -1, leftT, null), sideShape(dims, open, 1, rightT, null)];
   // 動かさない形に並べて、根元の元の位置から、行き先までの動かす量を求める
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, NO_SHIFT, raise, rim);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, NO_SHIFT, raise, rim);
+  placeInSpine(pos, 0, left, -1, dims, open, shapes[0], NO_SHIFT, raise, rim);
+  placeInSpine(pos, nL, right, 1, dims, open, shapes[1], NO_SHIFT, raise, rim);
   const shift = topRoots.map((list, side) => (list.length
     ? { x: target[side][0] - pos[list[0] * 3], y: target[side][1] - pos[list[0] * 3 + 1] }
     : NO_SHIFT));
-  placeInSpine(pos, 0, left, -1, dims, open, leftT, shift[0], raise, rim);
-  placeInSpine(pos, nL, right, 1, dims, open, rightT, shift[1], raise, rim);
+  placeInSpine(pos, 0, left, -1, dims, open, shapes[0], shift[0], raise, rim);
+  placeInSpine(pos, nL, right, 1, dims, open, shapes[1], shift[1], raise, rim);
   topRoots.forEach((list, side) => list.forEach(i => {
     pos[i * 3] = target[side][0];
     pos[i * 3 + 1] = target[side][1];

@@ -3,15 +3,14 @@ import { STACK_MIN_FRAC } from '../config.js';
 import { state } from '../state.js';
 
 // 1枚めくるときの、左右の束の厚みの変わり方(p は 0 = 紙が右の束に載っている 〜 1 = 左の束に載っている)。
-//   0(紙が右の束から離れた瞬間)  右の束は、すぐに紙1枚ぶん薄くなる(少しずつ薄くはしない)。
-//   1(紙が左の束に降りた瞬間)    左の束は、そのときに紙1枚ぶん厚くなる(降りる間は少しずつ厚くしない)。
-//                              逆向きにめくるときは、同じ瞬間に、左の束が薄くなり、右の束が厚くなる。
-//   その間(0 < p < 1)             左右の束の厚みは動かない(紙1枚ぶんが空中にある)
-//   めくる紙の姿勢(位置・形)だけは、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
+//   めくっている間(0 〜 1)は、めくる紙を束に数えない。左の束は紙が降りる前の枚数、右の束は紙1枚ぶん少ない枚数。
+//   束の枚数は、紙が離れた瞬間(右)・降りた瞬間(左)に一度に変わる(少しずつ厚くしたり薄くしたりしない)。
+//   その瞬間の束は「元の束から一番上の1枚を抜き出した形」、めくる紙は抜き出した1枚の形にするので、見た目は飛ばない。
+//   残った束の紙の並びは、紙が空中にある間に、その厚みの束のいつもの形へ少しずつ組み替える(book/seam.js)。
+//   めくる紙の姿勢(位置・形)は、紙が離れる間(0 〜 TURN_LIFT_END)と降りる間(TURN_LAND_START 〜 1)に、
 //   束の厚みとは別に、なめらかに切り替える(leafLeftT / leafRightT)
 //   めくる紙の根元は、空中(TURN_ROOT_OPEN 〜 1 - TURN_ROOT_OPEN)では紙そのものの根元にして、束に載る 0 と 1 に近づくほど、
-//   束の一番上の紙1枚ぶんの位置(leafLayer)へ寄せる(点まで細って、束の中へもぐって見えないように)。混ぜる割合が rootWeight。
-//   ちょうど 0 と 1 では、静止しているときと同じく、綴じ目は1点
+//   束の一番上の紙1枚ぶんの位置(leafLayer)へ寄せる(点まで細って、束の中へもぐって見えないように)。混ぜる割合が rootWeight
 export const TURN_LIFT_END = 0.22;
 export const TURN_LAND_START = 0.78;
 export const TURN_ROOT_OPEN = 0.22;
@@ -88,22 +87,22 @@ export function getBookDims() {
 
 /**
  * 左右の束の厚み。
- * めくっていないときは、見開き spreadVisual での厚み。左が「最初の厚み + 紙1枚 × 見開き番号」で、右は t からそれを引いた厚み。
+ * めくっていないときは、見開き visual(省略すると state.spreadVisual)での厚み。
+ * 左が「最初の厚み + 紙1枚 × 見開き番号」で、右は t からそれを引いた厚み。
  * 1枚めくっている最中(turn = { base, p }。base は めくる紙の下の小さいほうの見開き番号、p は 0 右 〜 1 左)は、
- * 紙が離れた瞬間に右の束が、降りた瞬間に左の束が、紙1枚ぶんだけ変わる(逆向きなら反対)。
- * 空中にある間は左右の和が t より紙1枚ぶん少なく、根元の間にあくすき間は、谷に差し込まれた紙の根元(book/geometry.js)がふさぐ。
+ * 左の束は base の厚み、右の束は base の厚みより紙1枚ぶん薄い(左右の和が t より紙1枚ぶん少ない)。
  *
  * 戻り値:
  *   ratio       最初の見開きを 0、最後の見開きを 1 とした、左の束の厚みの割合(書き出しのシェイプキーに使う)
- *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(めくっている最中は、紙が降りた瞬間に1つ増える)
- *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙。紙が離れた瞬間に1つ増える)
+ *   leftCount   左の束が、見開き何枚ぶんの紙でできているか(めくっている最中は base)
+ *   rightCount  右の束の、同じ数え方(右の束は 見開き番号が rightCount 以降の紙。めくっている最中は base + 1)
  *   leafLeftT / leafRightT  めくる紙の姿勢(位置・形)を決めるための左右の束の厚み。紙が降りる・離れる間になめらかに変わる(束の形には leftT / rightT を使う)
- *   sideCount   見出しタブを左右のどちらの束に付けるかの境目(その見開き番号以下は左)。めくっている最中は、紙が離れるまでは右、降りたあとは左
- *               (空中にある間のめくる紙のタブは、紙といっしょに動かす。book/tab-ride.js)
+ *   sideCount   見出しタブを左右のどちらの束に付けるかの境目(その見開き番号以下は左)。めくっている最中のめくる紙のタブは、
+ *               紙といっしょに動かす(book/tab-ride.js)
  *   turnBase    めくっている紙の番号(めくっていないときは null)
  *   turnP       めくりの進み(0 右 〜 1 左。めくっていないときは 0)
  */
-export function getStackThicknesses(dims, turn = null) {
+export function getStackThicknesses(dims, turn = null, visual = state.spreadVisual) {
   const maxIdx = Math.max(1, state.spreads.length - 1);
   const h = dims.pageThick;
   let leftT;
@@ -115,42 +114,35 @@ export function getStackThicknesses(dims, turn = null) {
   let sideCount;
   let turnBase = null;
   let rootWeight = 0; // めくる紙の根元の混ぜ方(0: 束の一番上の1枚の位置(leafLayer) 〜 1: めくる紙そのものの根元)
-  let leafLayer = null; // めくる紙を束の一番上の1枚とみなすときの、左右の束の厚み(紙を含む)。めくり 0% と 100% では null
+  let leafLayer = null; // めくる紙を束の一番上の1枚とみなすときの、左右の束の厚み(紙を含む)。onLeft は左の束の側か
   if (turn) {
     const base = Math.max(0, Math.min(maxIdx - 1, Math.round(turn.base)));
     const lift = smooth01(0, TURN_LIFT_END, turn.p);
     const land = smooth01(TURN_LAND_START, 1, turn.p);
-    // 紙が右の束から離れた瞬間に、右の束は紙1枚ぶん薄くなり、紙が左の束に降りた瞬間に、左の束は紙1枚ぶん厚くなる
-    // (めくる紙が束から外れる・束に加わるので、少しずつではなく一度に)
-    const released = turn.p > 0 ? 1 : 0;
-    const landed = turn.p >= 1 - 1e-9 ? 1 : 0;
     const leftBase = dims.minT + h * base;
-    leftT = leftBase + h * landed;
-    rightT = dims.t - leftBase - h * released;
+    leftT = leftBase;
+    rightT = dims.t - leftBase - h;
     leafLeftT = leftBase + h * land;
     leafRightT = dims.t - leftBase - h * lift;
-    leftCount = base + landed;
-    rightCount = base + released;
-    // めくる紙のタブは、紙が右の束に載っている間は右、左の束に降りたあとは左(空中では紙といっしょに動く)
-    sideCount = base + landed;
+    leftCount = base;
+    rightCount = base + 1;
+    sideCount = base;
     turnBase = base;
     rootWeight = smooth01(0, TURN_ROOT_OPEN, turn.p) * smooth01(0, TURN_ROOT_OPEN, 1 - turn.p);
-    if (turn.p > 0 && !landed) {
-      const onLeft = turn.p >= 0.5;
-      const layerLeftT = onLeft ? leftBase + h : leftBase;
-      leafLayer = { onLeft, leftT: layerLeftT, rightT: dims.t - layerLeftT };
-    }
+    const onLeft = turn.p >= 0.5;
+    const layerLeftT = onLeft ? leftBase + h : leftBase;
+    leafLayer = { onLeft, leftT: layerLeftT, rightT: dims.t - layerLeftT };
   } else {
-    const visual = Math.max(0, Math.min(maxIdx, state.spreadVisual));
-    leftT = dims.minT + (dims.maxT - dims.minT) * (visual / maxIdx);
+    const at = Math.max(0, Math.min(maxIdx, visual));
+    leftT = dims.minT + (dims.maxT - dims.minT) * (at / maxIdx);
     rightT = dims.t - leftT;
     leafLeftT = leftT;
     leafRightT = rightT;
-    leftCount = state.spreadVisual;
-    rightCount = state.spreadVisual;
-    sideCount = state.spreadVisual;
+    leftCount = visual;
+    rightCount = visual;
+    sideCount = visual;
   }
   const span = dims.maxT - dims.minT;
-  const ratio = span > 1e-9 ? Math.max(0, Math.min(1, (leftT - dims.minT) / span)) : Math.max(0, Math.min(1, state.spreadVisual / maxIdx));
+  const ratio = span > 1e-9 ? Math.max(0, Math.min(1, (leftT - dims.minT) / span)) : Math.max(0, Math.min(1, visual / maxIdx));
   return { ratio, leftT, rightT, leafLeftT, leafRightT, rootWeight, leafLayer, seamY: dims.seamY, leftCount, rightCount, sideCount, turnBase, turnP: turn ? turn.p : 0 };
 }

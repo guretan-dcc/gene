@@ -1,10 +1,9 @@
 // めくっている紙に付いている見出しタブを、紙といっしょに動かす
 //
-// タブは、紙が右の束に載っている間は右の束の小口に、左の束に降りたあとは左の束の小口に付く(book/edge.js)。
-// 紙が空中にある間は、めくる紙の小口(紙の真ん中の点)に付けて、紙の向きに合わせて動かす。右から左へ瞬間移動はしない。
+// タブは、めくる前は右の束の小口に、めくった後は左の束の小口に付く(book/edge.js)。
+// めくっている間は、めくる紙の小口(紙の真ん中の点)に付けて、紙の向きに合わせて動かす。右から左へ瞬間移動はしない。
 //
-// 束に付いているときの姿勢と、紙の小口に付けたときの姿勢は、少しずれている(紙の高さと向きが、タブの付け方と少し違う。
-// 谷の位置は、紙が離れた瞬間・降りた瞬間に、束の厚みが変わるので一度に動く)。
+// 束に付いているときの姿勢と、紙の小口に付けたときの姿勢は、少しずれている(紙の高さと向きが、タブの付け方と少し違う)。
 // そのずれは、紙が離れた直後の姿勢を始まり、降りる直前の姿勢を終わりとして、空中の真ん中に向かってなめらかに消す。
 // だから、めくり始め・めくり終わりでタブは飛ばず、真ん中では紙の小口にぴったり付く。
 // 位置は背表紙の座標系(本の骨組み spineRig の中)で返す
@@ -13,8 +12,7 @@ import { getStackThicknesses, smooth01 } from './dimensions.js';
 import { getTabPlacement, TAB_SIZE, TAB_INSET } from './edge.js';
 import { leafShapeOffset, turnStageWeights } from './curves.js';
 
-// 紙が束から離れた直後・降りる直前の姿勢を求めるための、端からのわずかな進み。
-// (p が 0 より大きければ右の束は紙1枚ぶん薄く、1 より小さければ左の束はまだ厚くなっていない)
+// 紙が束から離れた直後・降りる直前の姿勢を求めるための、端からのわずかな進み
 const END_P = 1e-6;
 
 // めくる紙の小口(u が最大)の頂点と、その隣(u が1つ手前)の頂点の番号。天地の位置(z)が同じものを選ぶ。最初に1回だけ調べる
@@ -99,7 +97,7 @@ function wrapHalfTurn(angle) {
 }
 
 /**
- * めくる紙(turn = { base, p }。0 < p < 1)に付いている見出しタブ(tabIndex 番目)の、背表紙の座標系での姿勢 { x, y, z, angle }。
+ * めくる紙(turn = { base, p }。0 <= p <= 1)に付いている見出しタブ(tabIndex 番目)の、背表紙の座標系での姿勢 { x, y, z, angle }。
  * leaf は、めくる紙の表と裏のジオメトリ { front, back }(シェイプキー付き)。
  */
 export function getRidingTabPose(dims, open, tabIndex, tabSpreads, spreadCount, turn, leaf) {
@@ -107,7 +105,8 @@ export function getRidingTabPose(dims, open, tabIndex, tabSpreads, spreadCount, 
   const { turnBase: base } = getStackThicknesses(dims, turn);
 
   // 紙が右の束に載っているとき(p=0)と左の束に載っているとき(p=1)の、束に付いたタブの姿勢と、そのとき紙に付けたタブの姿勢との差
-  const placement = start => getTabPlacement(dims, open, tabIndex, tabSpreads, spreadCount, getStackThicknesses(dims, { base, p: start ? 0 : 1 }));
+  // (束に付いた姿勢は、めくる前・めくった後の、めくっていないときの束で決める)
+  const placement = start => getTabPlacement(dims, open, tabIndex, tabSpreads, spreadCount, getStackThicknesses(dims, null, start ? base : base + 1));
   const gapAt = (start) => {
     const at = placement(start);
     const rest = onStack(dims, open, at);
