@@ -1,6 +1,6 @@
 // シェイプキー(MorphTarget)付きのメッシュ
 import { TURN_STAGE_COUNT } from '../config.js';
-import { sampleTurnPageCurve, evalCurveAt } from './curves.js';
+import { sampleTurnPageCurve, evalCurveAt, turnStageName } from './curves.js';
 import { smooth01 } from './dimensions.js';
 import { applyStackShape, buildStackKeys, segmentU, stackEdgePoint } from './stack.js';
 
@@ -138,13 +138,12 @@ function slabPoint(curvePts, u, z, side, p, thick, slant) {
 
 // 位置の配列(各段階 p ごと)から、シェイプキー付きのジオメトリにする
 function applyTurnMorphs(geo, stagePositions) {
-  const stageNames = ['Turn_17', 'Turn_33', 'Turn_50', 'Turn_67', 'Turn_83', 'Turn_100'];
   const morphPos = [];
   const morphNorm = [];
   for (let s = 1; s <= TURN_STAGE_COUNT; s++) {
     const targetPos = stagePositions(s / TURN_STAGE_COUNT);
     const posAttr = new THREE.BufferAttribute(targetPos, 3);
-    posAttr.name = stageNames[s - 1];
+    posAttr.name = turnStageName(s);
     morphPos.push(posAttr);
     morphNorm.push(new THREE.BufferAttribute(computeMorphNormals(geo, targetPos), 3));
   }
@@ -154,14 +153,9 @@ function applyTurnMorphs(geo, stagePositions) {
 }
 
 /**
- * Builds the turning page front or back surface with 6 progressive Shape Keys:
- *   Basis:    Turn_00 (resting on right page)
- *   morph[0]: Turn_17
- *   morph[1]: Turn_33
- *   morph[2]: Turn_50 (upright curved mid-turn)
- *   morph[3]: Turn_67
- *   morph[4]: Turn_83
- *   morph[5]: Turn_100 (resting on left page)
+ * Builds the turning page front or back surface with TURN_STAGE_COUNT progressive Shape Keys:
+ *   Basis:  Turn_00 (resting on right page)
+ *   morphs: Turn_08 … Turn_50 (upright curved mid-turn) … Turn_100 (resting on left page)
  * Back face reverses winding and bakes u = 1 - u directly into UV for clean GLB/Unity export.
  * 表と裏の面は紙の厚み(dims.pageThick)だけ離れていて、その間は buildTurningEdgeGeometryWithMorphs の側面でふさぐ。
  */

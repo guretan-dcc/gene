@@ -275,7 +275,7 @@ export function buildBook() {
   }
 
   // -----------------------------------------------------------------------
-  // E. SHAPE-KEY TURNING PAGE SHEET (6 Progressive MorphTargets: Turn_17..100)
+  // E. SHAPE-KEY TURNING PAGE SHEET (Progressive MorphTargets: Turn_08..100)
   // -----------------------------------------------------------------------
   rig.turningPageGroup = new THREE.Group();
   rig.turningPageGroup.name = 'TurningPageGroup';

@@ -4,7 +4,7 @@ import { state, flipAnim } from '../state.js';
 import { getBookDims, getStackThicknesses } from '../book/dimensions.js';
 import { applyStackShape, foldAngle, valleyPoint } from '../book/stack.js';
 import { updatePageSurfaceGeometry, updatePageStackGeometry } from '../book/seam.js';
-import { turnStageWeights } from '../book/curves.js';
+import { turnStageWeights, turnStageName } from '../book/curves.js';
 import { createPageTexture } from '../textures/pages.js';
 import { getTabSpreads, getTabPlacement, getTurningTab } from '../book/edge.js';
 import { getRidingTabPose } from '../book/tab-ride.js';
@@ -113,7 +113,7 @@ export function getActiveTurnProgress() {
 }
 
 /**
- * Drives the turning page purely via its 6 progressive Shape Keys (Turn_17..Turn_100).
+ * Drives the turning page purely via its progressive Shape Keys (Turn_08..Turn_100).
  * 紙の置き場所(谷)は applyPageStack、束の厚みによる形の差は画面用のメッシュ(book/seam.js)で決める。
  */
 export function applyTurningShapeKeys(p) {
@@ -133,11 +133,10 @@ export function updateShapeKeyReadout(open, leftT, rightT, turnP) {
   const stackLine = `Stack: 開き ${Math.round(open * 100)}% | 厚み 左 ${leftT.toFixed(2)} / 右 ${rightT.toFixed(2)}`;
   let turnLine = 'TurnPage: 待機中 (非表示)';
   if (turnP !== null && rig.turningFrontMesh) {
-    const names = ['Turn_17', 'Turn_33', 'Turn_50', 'Turn_67', 'Turn_83', 'Turn_100'];
     const activeParts = [];
     for (let i = 0; i < TURN_STAGE_COUNT; i++) {
       const w = rig.turningFrontMesh.morphTargetInfluences[i];
-      if (w > 0.005) activeParts.push(`${names[i]} ${w.toFixed(2)}`);
+      if (w > 0.005) activeParts.push(`${turnStageName(i + 1)} ${w.toFixed(2)}`);
     }
     if (activeParts.length === 0) activeParts.push('Turn_00 (Basis) 1.00');
     turnLine = `TurnPage: ${activeParts.join(' + ')}`;
