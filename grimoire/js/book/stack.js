@@ -4,7 +4,8 @@
 // 開くと、次の形になる。
 //  - 一番下の紙は、表紙の角を綴じ目の立ち上がりの向きに出て、紙の束が自分の重さでたわむ形で表紙に落ち着く
 //    (綴じ目の近くが一番高く、そこからゆるく下りて表紙に着き、先は平らに載る。形は bottomHeading)。
-//    表紙に着くまでの長さは dims.hollowLength × pageW(0 なら底は平ら)
+//    表紙に着くまでの長さは dims.hollowLength × pageW(0 なら底は平ら)。
+//    この長さと立ち上がりの角度は、中央の厚みの束の値で、束の厚みに比例して変わる(厚い束は大きく盛り上がり、薄い束は寝る)
 //  - ほかの紙は、一番下の紙から法線の向きに、下からの高さぶん離して重ねる(平行な紙)。束の厚みはどこでもそろう
 //  - どの紙も、綴じ目の面(表紙の角から、一番上の紙の根元まで)の、高さの割合の所から出て、平行な紙につながる。
 //    出る向きは、中央の厚みの束の紙が、厚みを保ったまま面からまっすぐ出られる向き(綴じ目の高さ dims.seamY で決まる)。
@@ -92,14 +93,16 @@ function straightAngle(root, stackT) {
   return Math.max(0, Math.min(MAX_ROOT_ANGLE, angle));
 }
 
-// 開き具合で決まる、紙が綴じ目の面から出る向き depart と、一番下の紙の弧。
-// 束の厚みによらず(中央の厚みの綴じ目の面で決める)、閉じているとどちらも 0
-function pageArc(dims, open) {
+// 開き具合と束の厚みで決まる、紙が綴じ目の面から出る向き depart と、一番下の紙の弧。閉じているとどれも 0。
+// depart は束の厚みによらず、中央の厚みの綴じ目の面で決める。弧の立ち上がりの角度と、表紙に着くまでの長さは
+// 束の厚みに比例させる(厚い束は大きく盛り上がり、薄い束は寝る。中央の厚み dims.halfT で 1 倍)
+function pageArc(dims, open, stackT) {
   const half = sheetBase(dims, open, dims.halfT);
   const depart = straightAngle(half, dims.halfT);
-  const reach = dims.hollowLength * dims.pageW; // 表紙に着くまでの長さ
+  const size = stackT / dims.halfT;
+  const reach = Math.min(dims.pageW, dims.hollowLength * dims.pageW * size); // 表紙に着くまでの長さ
   const fade = Math.min(1, dims.hollowLength / SHORT_ARC) ** 2;
-  const arc = { depart, angle: reach > 1e-3 ? depart * fade : 0, reach, dip: 1 };
+  const arc = { depart, angle: reach > 1e-3 ? Math.min(MAX_ROOT_ANGLE, depart * fade * size) : 0, reach, dip: 1 };
   if (arc.angle > 0) arc.dip = landingDip(arc);
   return arc;
 }
@@ -135,47 +138,53 @@ function landingDip(arc) {
   return (low + high) / 2;
 }
 
-// 開き具合で決まるもの: 一番下の紙(x, y は位置、nx, ny は上向きの法線。根元からの長さ INTEGRATION_STEP ごと)、
-// 紙が綴じ目の面から出る向き depart と平行な紙につながる向き join、小口の位置
+// 開き具合と束の厚みで決まる、一番下の紙(x, y は位置、nx, ny は上向きの法線。根元からの長さ INTEGRATION_STEP ごと)と、
+// 紙が綴じ目の面から出る向き depart、平行な紙につながる向き join
 // (rounded: 一番下の紙に立ち上がりがあるとき。根元は sheetLine のやり方で平行な紙につなぐ)
-function openShape(dims, open) {
-  const arc = pageArc(dims, open);
-  const count = Math.ceil((dims.pageW + 0.25) / INTEGRATION_STEP) + 1;
-  const curve = {
-    count, x: new Float64Array(count), y: new Float64Array(count),
-    nx: new Float64Array(count), ny: new Float64Array(count),
-    depart: arc.depart, join: arc.angle, rounded: arc.angle > 0, halfT: dims.halfT, roundSteps: arc.reach * 0.25 / INTEGRATION_STEP
-  };
-  for (let i = 0; i < count; i++) {
-    const th = bottomHeading(arc, i * INTEGRATION_STEP);
-    curve.nx[i] = -Math.sin(th);
-    curve.ny[i] = Math.cos(th);
-    if (i + 1 === count) break;
-    const mid = bottomHeading(arc, (i + 0.5) * INTEGRATION_STEP);
-    curve.x[i + 1] = curve.x[i] + Math.cos(mid) * INTEGRATION_STEP;
-    curve.y[i + 1] = curve.y[i] + Math.sin(mid) * INTEGRATION_STEP;
-  }
-  const span = dims.maxT - dims.minT;
-  curve.heights = [0, dims.minT];
-  for (let k = 1; span > 1e-9 && k <= EDGE_STEPS; k++) curve.heights.push(dims.minT + span * k / EDGE_STEPS);
-
-  // 小口の位置。高さごとに、どの束の厚みでも紙が pageW を超えない x を調べてから、
-  // 小口がまっすぐな斜めの面になるように、高さに比例させる(どの高さでもその x を超えない)
-  const line = new Float64Array((ROOT_SAMPLES + count) * 2);
-  const limits = curve.heights.map(height => {
-    const thinnest = Math.max(height, dims.minT);
-    let limit = Infinity;
-    for (let k = 0; k <= EDGE_SAMPLES; k++) {
-      const stackT = thinnest + (dims.maxT - thinnest) * k / EDGE_SAMPLES;
-      sheetLine(curve, sheetBase(dims, open, stackT), stackT, height, line);
-      limit = Math.min(limit, xAtLength(line, dims.pageW));
+function bottomCurve(dims, open, stackT) {
+  return memo(`c|${dimsKey(dims)}|${open}|${stackT}`, () => {
+    const arc = pageArc(dims, open, stackT);
+    const count = Math.ceil((dims.pageW + 0.25) / INTEGRATION_STEP) + 1;
+    const curve = {
+      count, x: new Float64Array(count), y: new Float64Array(count),
+      nx: new Float64Array(count), ny: new Float64Array(count),
+      depart: arc.depart, join: arc.angle, rounded: arc.angle > 0, halfT: dims.halfT, roundSteps: arc.reach * 0.25 / INTEGRATION_STEP
+    };
+    for (let i = 0; i < count; i++) {
+      const th = bottomHeading(arc, i * INTEGRATION_STEP);
+      curve.nx[i] = -Math.sin(th);
+      curve.ny[i] = Math.cos(th);
+      if (i + 1 === count) break;
+      const mid = bottomHeading(arc, (i + 0.5) * INTEGRATION_STEP);
+      curve.x[i + 1] = curve.x[i] + Math.cos(mid) * INTEGRATION_STEP;
+      curve.y[i + 1] = curve.y[i] + Math.sin(mid) * INTEGRATION_STEP;
     }
-    return limit;
+    return curve;
   });
-  const top = curve.heights.length - 1;
-  curve.edgeSlope = (limits[0] - limits[top]) / curve.heights[top]; // 高さ 1 あたり、小口が内側へ寄る長さ
-  curve.edgeX = Math.min(...limits.map((limit, i) => limit + curve.edgeSlope * curve.heights[i]));
-  return curve;
+}
+
+// 小口の位置(一番下の紙の x と、高さ 1 あたり内側へ寄る長さ slope)。高さごとに、どの束の厚みでも紙が pageW を
+// 超えない x を調べてから、小口がまっすぐな斜めの面になるように、高さに比例させる(どの高さでもその x を超えない)。
+// 束の厚みによらないので、めくって束の厚みが変わっても、残る紙の小口は動かない
+function foreEdge(dims, open) {
+  return memo(`e|${dimsKey(dims)}|${open}`, () => {
+    const span = dims.maxT - dims.minT;
+    const heights = [0, dims.minT];
+    for (let k = 1; span > 1e-9 && k <= EDGE_STEPS; k++) heights.push(dims.minT + span * k / EDGE_STEPS);
+    const thicks = Array.from({ length: EDGE_SAMPLES + 1 }, (_, k) => dims.minT + span * k / EDGE_SAMPLES);
+    const line = new Float64Array((ROOT_SAMPLES + bottomCurve(dims, open, dims.halfT).count) * 2);
+    const limits = heights.map(height => {
+      let limit = Infinity;
+      for (const stackT of [Math.max(height, dims.minT), ...thicks.filter(t => t > height)]) {
+        sheetLine(bottomCurve(dims, open, stackT), sheetBase(dims, open, stackT), stackT, height, line);
+        limit = Math.min(limit, xAtLength(line, dims.pageW));
+      }
+      return limit;
+    });
+    const top = heights.length - 1;
+    const slope = (limits[0] - limits[top]) / heights[top];
+    return { slope, x: Math.min(...limits.map((limit, i) => limit + slope * heights[i])) };
+  });
 }
 
 // 小さい順の heights の、height を含む区間の番号
@@ -334,7 +343,8 @@ function valueAt(values, index, stride = 1, offset = 0) {
 }
 
 function makeProfile(dims, open, stackT) {
-  const curve = memo(`c|${dimsKey(dims)}|${open}`, () => openShape(dims, open));
+  const curve = bottomCurve(dims, open, stackT);
+  const edge = foreEdge(dims, open);
   const root = sheetBase(dims, open, stackT);
   const heights = Array.from({ length: SHEET_ROWS + 1 }, (_, k) => stackT * k / SHEET_ROWS);
 
@@ -343,7 +353,7 @@ function makeProfile(dims, open, stackT) {
   const rows = heights.map(height => {
     const line = new Float64Array((ROOT_SAMPLES + curve.count) * 2);
     const start = sheetLine(curve, root, stackT, height, line);
-    const end = Math.min(indexAtX(line, curve.edgeX - curve.edgeSlope * height), indexAtLength(line, dims.pageW));
+    const end = Math.min(indexAtX(line, edge.x - edge.slope * height), indexAtLength(line, dims.pageW));
     return { line, start, end: start + end - ROOT_SAMPLES };
   });
 

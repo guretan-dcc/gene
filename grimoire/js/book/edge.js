@@ -44,7 +44,9 @@ export function getTabPlacement(dims, open, tabIndex, tabSpreads, spreadCount, s
   const target = tabSpreads[tabIndex];
   const left = target <= stack.sideCount + 0.5;
   const flips = Math.max(1, spreadCount - 1);
-  const edge = stackEdgePoint(dims, open, left ? stack.leftT : stack.rightT, tabHeightRatio(dims, target, left, flips, stack));
+  // 束の形は厚みでわずかに変わるので、いちばん厚い束の、同じ高さの所に置く(こうすると、めくってもタブは動かない)
+  const height = (left ? stack.leftT : stack.rightT) * tabHeightRatio(dims, target, left, flips, stack);
+  const edge = stackEdgePoint(dims, open, dims.maxT, height / dims.maxT);
   const n = tabSpreads.length;
   return {
     left,
