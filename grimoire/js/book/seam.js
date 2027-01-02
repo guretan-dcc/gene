@@ -7,9 +7,15 @@
 //    一番上の1枚とぴったり同じ形にし、残る束はその1枚を抜き出しただけの形にする。
 //    残った束の紙の並びは、紙が空中にある間に、その厚みの束のいつもの形へ少しずつ組み替える
 //  - PageStacks: 左右の束を1つのメッシュにまとめたもの。一番上の紙の根元は、左右の紙面の根元と同じ位置の頂点にする。
-//    綴じ目の下の空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、空洞の真ん中に仕切りを1枚置く
+//    束の綴じ目の面は下の方を背の上に折る(stack.js の bendSeamFace)ので、開き切った本では束が厚みを残して真ん中で出会う。
+//    めくる紙を抜き出した束も、段を紙が載っているときと同じ高さに置いて折る(折れ目と縞がずれない)。
+//    束に載っている紙の下の面の根元も、同じように折った面の上に置く。だから、めくり 0% と 100% では、
+//    束の面が、めくる前・めくった後の束と同じ形と縞になる。
+//    紙が浮いている間は、左右の束の面の間に、めくる紙の根元が背まで下りる細いくさび(紙の側面の色)を置く。
+//    開き閉じの途中に綴じ目の下にできる空洞は口を開けたまま(ふさがない)にして、端から端まで見通せないよう、
+//    空洞の真ん中に仕切りを1枚置く
 // 画面にだけ出す。書き出し(GLB)は、左右別々の紙面・束と、めくる紙(シェイプキー付き)をそのまま書き出す(export/models.js)
-import { foldAngle, stackProfile, stackPoint, seamRoots, valleyPoint } from './stack.js';
+import { foldAngle, stackProfile, stackPoint, seamRoots, valleyPoint, faceBendWeight, seamFacePoint, bendSeamFace } from './stack.js';
 import { PAGE_SURFACE_LIFT, TURN_EDGE_V } from './geometry.js';
 import { leafShapeOffset } from './curves.js';
 import { smooth01 } from './dimensions.js';
@@ -35,8 +41,11 @@ const TOP_BOTTOM_FACES = new Set([2, 3]);
 const STACK_TOP_RAISE = PAGE_SURFACE_LIFT - 0.0005;
 // 現在の持ち上げ量。OBJ の書き出しの間だけ 0 にして、束の高さを書き出し用のまま(これまでどおり)にする(export/models.js)
 export const seamOptions = { stackTopRaise: STACK_TOP_RAISE, defaultStackTopRaise: STACK_TOP_RAISE };
-// 束の材質の番号: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 仕切り]
+// 束の材質の番号: [左の側面(縞), 左の上面と底面, 右の側面(縞), 右の上面と底面, 仕切り, 根元のくさび]
 const BAFFLE_MATERIAL = 4;
+const WEDGE_MATERIAL = 5;
+// 根元のくさびは、天地の端ごとに四角形1枚: 左の面の上から2段目、右の面の同じ段、紙の裏の面の根元、表の面の根元
+const WEDGE_POINTS = 4;
 
 /**
  * 左右の綴じ目(一番上の紙の根元)の、背表紙の座標系での位置。
@@ -103,15 +112,24 @@ function sideShape(dims, open, dir, stackT, turnState) {
   return parts;
 }
 
+// 紙が載っている束の綴じ目の面(下の方を背の上に折った面。stack.js の bendSeamFace)の、下から share の高さの点。
+// dir は束の側(右 1、左 -1)、peak はその束の谷の点
+function bentRoot(dims, open, dir, peak, share) {
+  return seamFacePoint([dir * dims.gutter, 0], peak, [peak[0], 0], faceBendWeight(dims, open), share);
+}
+
 /**
  * めくる紙を束の一番上の1枚とみなすときの、根元の角(表の面側 front と裏の面側 back)。
  * 右の束の側では、表の角がめくる前の綴じ目、裏の角が右の束(紙を抜き出した束)の根元。
  * 左の束の側では、表の角が左の束の根元、裏の角がめくった後の綴じ目。roots は左右の束の根元の位置。
+ * 紙の下になる面の根元は、紙が載っている束の面の、紙1枚ぶん下の所。
  */
 function layerCorners(dims, open, turnState, roots, lift) {
   const { onLeft, leftT, rightT } = turnState.leafLayer;
   const seam = restSeamPoint(dims, open, leftT, rightT, lift);
-  return onLeft ? { front: roots.left, back: seam } : { front: seam, back: roots.right };
+  const share = 1 - dims.pageThick / (onLeft ? leftT : rightT);
+  const under = bentRoot(dims, open, onLeft ? -1 : 1, seam, share);
+  return onLeft ? { front: under, back: seam } : { front: seam, back: under };
 }
 
 /**
@@ -125,11 +143,18 @@ function leafSeats(dims, open, turnState) {
   const p = turnState.turnP;
   const seat = (dir, thickness, cut, leftT, rightT, weight) => {
     const profile = stackProfile(dims, open, thickness);
+    const meet = restSeamPoint(dims, open, leftT, rightT, PAGE_SURFACE_LIFT);
+    const pull = rootPull(dims, open, dir, profile, meet);
+    // 下の面の根元を、折った面の上へ下ろす量
+    const base = spinePoint(dims, open, dir, profile, 0, cut, PAGE_SURFACE_LIFT);
+    const natural = [base[0] + pull.x * cut, base[1] + pull.y * cut];
+    const under = bentRoot(dims, open, dir, meet, cut);
     return {
       dir,
       profile,
       cut, // 束の厚みの中で、紙の下の面がある高さの割合
-      pull: rootPull(dims, open, dir, profile, restSeamPoint(dims, open, leftT, rightT, PAGE_SURFACE_LIFT)),
+      pull,
+      drop: { x: under[0] - natural[0], y: under[1] - natural[1] },
       topFace: dir > 0 ? 0 : 1, // 上になる面(右の束では表、左の束では裏)
       valley: valleyPoint(dims, open, leftT, rightT),
       offset: leafShapeOffset(dims, open, leftT, rightT, dir > 0 ? 0 : 1),
@@ -319,7 +344,10 @@ export function updatePageSurfaceGeometry(geo, dims, open, leftT, rightT, turnSt
   geo.computeVertexNormals();
   if (geo.computeBoundingSphere) geo.computeBoundingSphere();
   const rootOf = i => [pos[i * 3], pos[i * 3 + 1]];
-  return { left: roots.length ? rootOf(roots[0][0]) : null, right: roots.length ? rootOf(roots[0][1]) : null, corners, shapes };
+  // peak: めくっている間の、束の面を折るときの谷の点(紙の厚みがなめらかに変わる束の、静止しているときの谷)
+  const peak = corners ? restSeamPoint(dims, open, turnState.leafLeftT, turnState.leafRightT, left.lift) : null;
+  const frontUp = !!corners && turnState.turnP < 0.5; // めくる紙の表の面が上の側にある(右の束の側)
+  return { left: roots.length ? rootOf(roots[0][0]) : null, right: roots.length ? rootOf(roots[0][1]) : null, corners, frontUp, peak, shapes };
 }
 
 /**
@@ -368,8 +396,9 @@ function placeTurningLeaf(pos, dims, open, leaf, target, weight, shapeOffset, se
         const fx = flat[i * 3] + seat.valley.x + ox;
         const fy = flat[i * 3 + 1] + seat.valley.y + oy;
         const fz = flat[i * 3 + 2];
-        pos[k] += (at[0] + seat.pull.x * height * near - fx) * seat.weight;
-        pos[k + 1] += (at[1] + seat.pull.y * height * near - fy) * seat.weight;
+        const drop = side === seat.topFace ? NO_SHIFT : seat.drop;
+        pos[k] += (at[0] + (seat.pull.x * height + drop.x) * near - fx) * seat.weight;
+        pos[k + 1] += (at[1] + (seat.pull.y * height + drop.y) * near - fy) * seat.weight;
         pos[k + 2] += (Math.sign(bz) * dims.pageH * 0.5 - fz) * seat.weight;
       }
     }
@@ -406,13 +435,16 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   const nL = leftGeo.attributes.position.count;
   const nR = rightGeo.attributes.position.count;
 
-  // 一番上の紙の根元の頂点(面ごとに分かれているので複数ある)と、一番下の紙の根元の頂点(空洞の下の角)
+  // 一番上の紙の根元の頂点(面ごとに分かれているので複数ある)と、一番下の紙の根元の頂点(空洞の下の角)、
+  // 綴じ目の面の根元の段ごとの頂点(くさびの角)
   const topRoots = [[], []];
+  const faceRows = [new Map(), new Map()];
   let bottomLeft = -1;
   let bottomRight = -1;
   [[left, 0], [right, nL]].forEach(([stack, offset], side) => {
     for (let i = 0; i < stack.u.length; i++) {
       if (stack.u[i] > ROOT_U) continue;
+      faceRows[side].set(stack.v[i], offset + i);
       if (stack.v[i] >= TOP_V) topRoots[side].push(offset + i);
       else if (stack.v[i] <= BOTTOM_V) {
         if (side === 0 && bottomLeft < 0) bottomLeft = offset + i;
@@ -422,7 +454,17 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   });
   const hasBaffle = bottomLeft >= 0 && bottomRight >= 0;
   const baffle = nL + nR; // 仕切りの頂点 8 つの先頭(表向き 4 つ + 裏向き 4 つ。どちらも 左下・右下・右上・左上 の順)
-  const total = nL + nR + (hasBaffle ? 8 : 0);
+  const wedge = nL + nR + (hasBaffle ? 8 : 0); // くさびの頂点の先頭(手前の端の WEDGE_POINTS 個 + 奥の端の同じ数)
+  const wedgeZ = Math.max(...left.z);
+  const total = wedge + WEDGE_POINTS * 2;
+  // くさびの下の角(面の根元の、上から2段目の頂点)
+  const shoulders = faceRows.map(map => map.get([...map.keys()].sort((a, b) => b - a)[1]));
+  // 側面の頂点(縞の上下が、束の中の高さ v と同じもの)。段の高さを直すとき、縞も一緒に直す
+  const follow = [leftGeo, rightGeo].map((block, side) => {
+    const v = (side ? right : left).v;
+    const blockUv = block.attributes.uv;
+    return Array.from(v, (level, i) => Math.abs(blockUv.getY(i) - level) < 1e-6);
+  });
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3));
@@ -431,8 +473,8 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   uv.set(rightGeo.attributes.uv.array, nL * 2);
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 
-  // 材質ごとの三角形の列(左の側面 / 左の上面と底面 / 右の側面 / 右の上面と底面 / 仕切り)
-  const lists = [[], [], [], [], []];
+  // 材質ごとの三角形の列(左の側面 / 左の上面と底面 / 右の側面 / 右の上面と底面 / 仕切り / くさび)
+  const lists = [[], [], [], [], [], []];
   const rim = new Uint8Array(total); // 側面の上の縁の頂点の印(面ごとに頂点が分かれているので、上面の頂点は含まない)
   [leftGeo, rightGeo].forEach((block, side) => {
     const offset = side ? nL : 0;
@@ -454,6 +496,12 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
     lists[BAFFLE_MATERIAL].push(f, f + 1, f + 2, f, f + 2, f + 3, b, b + 2, b + 1, b, b + 3, b + 2);
   }
 
+  for (let end = 0; end < 2; end++) {
+    const o = wedge + end * WEDGE_POINTS;
+    // 手前の端は表を手前(+z)へ、奥の端は奥へ向ける
+    lists[WEDGE_MATERIAL].push(...[0, 1, 2, 0, 2, 3].map(n => o + (end && n ? WEDGE_POINTS - n : n)));
+  }
+
   const index = [];
   lists.forEach((list, material) => {
     if (list.length) geo.addGroup(index.length, list.length, material);
@@ -461,10 +509,12 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
   });
   geo.setIndex(index);
 
-  geo.userData.stackSeam = { left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle: hasBaffle ? baffle : -1 };
+  geo.userData.stackSeam = {
+    left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle: hasBaffle ? baffle : -1, shoulders, follow, wedge, wedgeZ
+  };
   // OBJ 書き出しで、左右の束を、これまでどおり別々のオブジェクト名で書くための名前(材質の番号ごと)。
-  // 仕切りは画面にだけ置くものなので、名前を付けず、書き出さない
-  geo.userData.groupNames = ['LeftPageStack', 'LeftPageStack', 'RightPageStack', 'RightPageStack', null];
+  // 仕切りとくさびは画面にだけ置くものなので、名前を付けず、書き出さない
+  geo.userData.groupNames = ['LeftPageStack', 'LeftPageStack', 'RightPageStack', 'RightPageStack', null, null];
   return geo;
 }
 
@@ -475,7 +525,7 @@ export function buildPageStackGeometry(leftGeo, rightGeo) {
  * 仕切りは、左右の束の一番下の根元(空洞の下の角)と、空洞の上の角(めくる紙の根元の角。ないときは真ん中の谷)を結ぶ四角形。
  */
 export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
-  const { left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle } = geo.userData.stackSeam;
+  const { left, right, nL, rim, topRoots, bottomLeft, bottomRight, baffle, shoulders, follow, wedge, wedgeZ } = geo.userData.stackSeam;
   const pos = geo.attributes.position.array;
   const pull = seamPull(dims, open, leftT, rightT);
   const corners = seam && seam.corners;
@@ -484,18 +534,51 @@ export function updatePageStackGeometry(geo, dims, open, leftT, rightT, seam) {
 
   const raise = seamOptions.stackTopRaise;
   const shapes = seam ? seam.shapes : [sideShape(dims, open, -1, leftT, null), sideShape(dims, open, 1, rightT, null)];
+  // 紙を抜き出した束は低くなるので、段(一番上を除く)を、紙が載っているときの束の段と同じ高さに置き直す。
+  // share は、残った束の高さ ÷ 紙が載っているときの束の高さ(抜き出していないときは 1)
+  const shares = shapes.map(shape => shape.reduce((sum, part) => sum + part.cut * part.k, 0));
+  const sheets = [left, right].map((stack, side) => ({
+    ...stack, v: stack.v.map(v => (v >= TOP_V ? 1 : Math.min(1, v / shares[side])))
+  }));
+  const uv = geo.attributes.uv;
+  sheets.forEach((sheet, side) => {
+    const offset = side ? nL : 0;
+    sheet.v.forEach((v, i) => { if (follow[side][i]) uv.setY(offset + i, v); });
+  });
   // 動かさない形に並べて、根元の元の位置から、行き先までの動かす量を求める
-  placeInSpine(pos, 0, left, -1, dims, open, shapes[0], NO_SHIFT, raise, rim);
-  placeInSpine(pos, nL, right, 1, dims, open, shapes[1], NO_SHIFT, raise, rim);
+  placeInSpine(pos, 0, sheets[0], -1, dims, open, shapes[0], NO_SHIFT, raise, rim);
+  placeInSpine(pos, nL, sheets[1], 1, dims, open, shapes[1], NO_SHIFT, raise, rim);
   const shift = topRoots.map((list, side) => (list.length
     ? { x: target[side][0] - pos[list[0] * 3], y: target[side][1] - pos[list[0] * 3 + 1] }
     : NO_SHIFT));
-  placeInSpine(pos, 0, left, -1, dims, open, shapes[0], shift[0], raise, rim);
-  placeInSpine(pos, nL, right, 1, dims, open, shapes[1], shift[1], raise, rim);
+  placeInSpine(pos, 0, sheets[0], -1, dims, open, shapes[0], shift[0], raise, rim);
+  placeInSpine(pos, nL, sheets[1], 1, dims, open, shapes[1], shift[1], raise, rim);
   topRoots.forEach((list, side) => list.forEach(i => {
     pos[i * 3] = target[side][0];
     pos[i * 3 + 1] = target[side][1];
   }));
+  // 綴じ目の面の下の方を背の上に折る。折れ点は綴じ目の谷の真下で、左右で同じ点
+  const weight = faceBendWeight(dims, open);
+  const peak = (seam && seam.peak) || target[0];
+  const center = [peak[0], 0];
+  sheets.forEach((sheet, side) => bendSeamFace(pos, side ? nL : 0, sheet.u, sheet.v, center, weight, shares[side], peak));
+
+  // めくる紙の根元が背まで下りるくさび: 左右の面の上から2段目の点から、紙の根元の角まで。
+  // 色は紙の側面と同じで、上下(表の面の側と裏の面の側)も合わせる。めくっていないときは点につぶす(空洞はふさがない)
+  const points = corners
+    ? shoulders.map(i => [pos[i * 3], pos[i * 3 + 1], TURN_EDGE_V / 2]).concat([
+      [corners.back[0], corners.back[1], seam.frontUp ? 0 : TURN_EDGE_V],
+      [corners.front[0], corners.front[1], seam.frontUp ? TURN_EDGE_V : 0]
+    ])
+    : Array(WEDGE_POINTS).fill([peak[0], peak[1], 0]);
+  for (let end = 0; end < 2; end++) {
+    points.forEach(([x, y, v], n) => {
+      const i = wedge + end * WEDGE_POINTS + n;
+      pos.set([x, y, end ? -wedgeZ : wedgeZ], i * 3);
+      uv.setXY(i, 0.5, v);
+    });
+  }
+  uv.needsUpdate = true;
 
   if (baffle >= 0) {
     const quad = [

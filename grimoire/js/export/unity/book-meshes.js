@@ -1,7 +1,7 @@
 // 本の形。開いた本(Body + 見開きごとの紙面)と閉じた本(Closed)を作る
 import { state } from '../../state.js';
 import { getBookDims } from '../../book/dimensions.js';
-import { segmentU, stackPoint, stackProfile } from '../../book/stack.js';
+import { segmentU, stackPoint, stackProfile, faceCenter, faceBendWeight, bendSeamFace } from '../../book/stack.js';
 import { getTabSpreads, getTabPlacement, TAB_SIZE, TAB_COLORS } from '../../book/edge.js';
 import { UvMesh } from './mesh.js';
 
@@ -73,20 +73,34 @@ function openBody(atlas, dims) {
       const p = stackPoint(profile, dir, u, v);
       return [dir * g + p.x, ct + p.y + (v === 1 ? PAGE_LIFT : 0)];
     };
+    // 端の面の点の格子(下・真ん中・上の3段)。画面の束と同じように、綴じ目の面の下の方を背の上に折る(stack.js の bendSeamFace)
+    const levels = [0, 0.5, 1];
+    const gridU = [];
+    const gridV = [];
+    const grid = [];
+    levels.forEach(v => {
+      for (let i = 0; i <= SEGMENTS; i++) {
+        const u = segmentU(i, SEGMENTS);
+        gridU.push(u);
+        gridV.push(v);
+        grid.push(...at(u, v), 0);
+      }
+    });
+    const center = faceCenter(dims, 1, halfT);
+    bendSeamFace(grid, 0, gridU, gridV, [dir * (g + center.x), ct + center.y], faceBendWeight(dims, 1));
+    // 縞は折る前の高さで付ける(紙の段と一緒に曲がる)
+    const corner = (i, row, z) => {
+      const k = (row * (SEGMENTS + 1) + i) * 3;
+      const u = segmentU(i, SEGMENTS);
+      return { point: [grid[k], grid[k + 1], z], uv: edge(u, (at(u, 1)[1] - ct) * levels[row]) };
+    };
     for (const z of [-pageH / 2, pageH / 2]) {
-      for (let i = 0; i < SEGMENTS; i++) {
-        const u0 = segmentU(i, SEGMENTS);
-        const u1 = segmentU(i + 1, SEGMENTS);
-        const [b0x, b0y] = at(u0, 0);
-        const [b1x, b1y] = at(u1, 0);
-        const [t0x, t0y] = at(u0, 1);
-        const [t1x, t1y] = at(u1, 1);
-        if (i === 0) rootTops.push(mesh.vertexCount + 3);
-        mesh.quad(
-          [[b0x, b0y, z], [b1x, b1y, z], [t1x, t1y, z], [t0x, t0y, z]],
-          [0, 0, Math.sign(z)],
-          [edge(u0, 0), edge(u1, 0), edge(u1, t1y - ct), edge(u0, t0y - ct)]
-        );
+      for (let row = 0; row < levels.length - 1; row++) {
+        for (let i = 0; i < SEGMENTS; i++) {
+          const corners = [corner(i, row, z), corner(i + 1, row, z), corner(i + 1, row + 1, z), corner(i, row + 1, z)];
+          if (i === 0 && row === levels.length - 2) rootTops.push(mesh.vertexCount + 3);
+          mesh.quad(corners.map(c => c.point), [0, 0, Math.sign(z)], corners.map(c => c.uv));
+        }
       }
     }
     // 小口(紙の端がそろう斜めの面)
@@ -101,7 +115,7 @@ function openBody(atlas, dims) {
   mesh.turnAbout(0, 0, 0);
   if (meet) {
     // 左右の端の面の、根元の上の頂点を、真ん中の同じ位置(紙面の根元と同じ位置)にそろえる。
-    // 綴じ目の下の空洞は、口を開けたままにする(ふさがない)
+    // その下は、左右とも背の上の同じ点まで下りるので、左右の束は真ん中の線で出会う
     rootTops.forEach(v => {
       mesh.positions[v * 3] = meet.x;
       mesh.positions[v * 3 + 1] = meet.y;

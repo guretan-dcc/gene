@@ -9,6 +9,8 @@
 //  - どの紙も、綴じ目の面(表紙の角から、一番上の紙の根元まで)の、高さの割合の所から出て、平行な紙につながる。
 //    出る向きは、中央の厚みの束の紙が、厚みを保ったまま面からまっすぐ出られる向き(綴じ目の高さ dims.seamY で決まる)。
 //    左右の厚みが違うとき、薄い側は平行な紙への接線の所に、厚い側は急な向きに出て一つの曲がりで少し先につなぐ
+//  - 開き切った本では、綴じ目の面の下の方は背の上に載る(bendSeamFace)。束は厚みを残したまま真ん中で出会い、
+//    谷の一点に向かって細くならない
 //  - 紙の長さは pageW を超えない。小口は紙の端がそろう、まっすぐな斜めの面。位置は紙の下からの高さだけで決まるので、
 //    束の厚み(ページ数)が変わって根元の位置が少し動いても、めくって残る紙の小口は動かない(そのぶん紙は pageW よりわずかに短い)
 
@@ -24,6 +26,8 @@ const MAX_ROOT_ANGLE = 85 * Math.PI / 180;
 const THICK_REACH = 2.5;           // 厚い側の根元の曲がりを、中央より厚いぶんの何倍の長さだけ先まで伸ばすか
 const JOIN_GAP = 0.01;             // 綴じ目の面と紙の向きの食い違いがこれより小さいと、つなぐ所のずらしを小さくする(閉じると 0)
 const SHORT_ARC = 0.35;          // 弧の長さ(紙の長さに対する割合)がこれより短いと、立ち上がりの向きを小さくする
+const FACE_REACH = 0.2;          // 綴じ目の面を折るとき、根元からこの割合の長さまでの点を、離れるほど少なく動かす
+const FACE_SNAP = 12;            // 折った綴じ目の面へ紙を寄せ切る速さ(折る割合が 1/12 で寄せ切る)
 
 // 長さ方向を n 分割したときの i 番目の位置(根元 0 〜 小口 1)。丸く曲がる根元の側を細かくする(分割の半分を根元の 17% に使う)
 export function segmentU(i, n) {
@@ -414,6 +418,71 @@ export function seamRoots(dims, open, leftT, rightT = dims.t - leftT) {
   };
 }
 
+// 綴じ目の面を折る割合。閉じていると 0(面はまっすぐ)、開き切ると 1
+export function faceBendWeight(dims, open) {
+  const { bend } = foldInfo(dims, open);
+  const t = Math.min(1, bend / (1 - Math.sin(dims.restFold || 0)));
+  return t * t * (3 - 2 * t);
+}
+
+// 綴じ目の面の折れ点(谷の真下の、背の上の点)を表紙の座標で表したもの(x は綴じ目側の角から外側を正)
+export function faceCenter(dims, open, stackT) {
+  const { sinF, cosF } = foldInfo(dims, open);
+  const s = topBase(dims, open, stackT);
+  return { x: -s * cosF, y: s * sinF };
+}
+
+/**
+ * 折った綴じ目の面の上の点 [x, y]。面は「角 → 折れ点 → 谷」の2本の線で、height は下からの高さの割合(0.5 が折れ点)。
+ * 折れ点は、谷から center へ weight の割合だけ下りた点(weight が 1 のとき「角 → center → 谷」)。
+ * 左右の面はいつも谷から折れ点まで重なるので、開く途中でも、間に細い切れ込みが残らない。
+ * 開き始めだけは、まっすぐな面の上の位置から寄せていく(weight が 0 のときは元のまま)
+ */
+export function seamFacePoint(corner, peak, center, weight, height) {
+  const snap = Math.min(1, weight * FACE_SNAP);
+  const fold = [peak[0] + (center[0] - peak[0]) * weight, peak[1] + (center[1] - peak[1]) * weight];
+  const [from, to, t] = height <= 0.5 ? [corner, fold, height * 2] : [fold, peak, height * 2 - 1];
+  return [0, 1].map(i => {
+    const straight = corner[i] + (peak[i] - corner[i]) * height;
+    return straight + (from[i] + (to[i] - from[i]) * t - straight) * snap;
+  });
+}
+
+/**
+ * 束の綴じ目の面を「表紙の角 → 折れ点 center → 谷」に折る。面がまっすぐなままだと、下の紙ほど谷から離れた所で
+ * 終わるので、端から見ると束が谷の一点に向かって細くなり、厚みが消えて見える。折ると、束は厚みを残して真ん中で出会う。
+ * pos は頂点の位置(x, y, z の並び。offset はその中の始まりの頂点番号)、u, v は各頂点の束の中の位置、
+ * center は pos と同じ座標系の [x, y]、weight は折る割合(faceBendWeight)。
+ * 根元の下半分の段は角から折れ点まで、上半分の段は折れ点から谷までに並べ直し(seamFacePoint)、
+ * 根元の近くはそれに合わせて動かす。
+ * 一番上と一番下の紙は動かない。
+ * めくる紙を抜き出した束は、share に「残った紙の高さ ÷ 紙が載っているときの高さ」、peak に谷の点 [x, y] を渡すと、
+ * 各段が、紙が載っているときと同じ所へ来る(省くと share は 1、peak は一番上の紙の根元)
+ */
+export function bendSeamFace(pos, offset, u, v, center, weight, share = 1, peak = null) {
+  if (!(weight > 0)) return;
+  // 根元の、段(v)ごとの今の位置
+  const roots = new Map();
+  for (let i = 0; i < u.length; i++) {
+    if (u[i] <= 1e-6) roots.set(v[i], [pos[(offset + i) * 3], pos[(offset + i) * 3 + 1]]);
+  }
+  const corner = roots.get(0);
+  const top = peak || roots.get(1);
+  const moves = new Map();
+  roots.forEach((point, level) => {
+    if (level >= 1 - 1e-6) { moves.set(level, [0, 0]); return; }
+    const [x, y] = seamFacePoint(corner, top, center, weight, level * share);
+    moves.set(level, [x - point[0], y - point[1]]);
+  });
+  for (let i = 0; i < u.length; i++) {
+    if (u[i] >= FACE_REACH) continue;
+    const move = moves.get(v[i]);
+    const near = (1 - u[i] / FACE_REACH) ** 2;
+    pos[(offset + i) * 3] += move[0] * near;
+    pos[(offset + i) * 3 + 1] += move[1] * near;
+  }
+}
+
 // 綴じ目(左右の束の一番上の紙が出会う点)。すき間があいている間は、その真ん中を返す
 // (めくる紙の根元はそこに差し込まれて、すき間をふさぐ)
 export function valleyPoint(dims, open, leftT, rightT = dims.t - leftT) {
@@ -439,6 +508,8 @@ export function applyStackShape(geo, dims, dir, open, stackT) {
     pos.array[i * 3 + 1] = p.y + lift;
     pos.array[i * 3 + 2] = z[i];
   }
+  const center = faceCenter(dims, open, stackT);
+  bendSeamFace(pos.array, 0, u, v, [dir * center.x, center.y + lift], faceBendWeight(dims, open));
   pos.needsUpdate = true;
   geo.computeVertexNormals();
   if (geo.computeBoundingSphere) geo.computeBoundingSphere();
@@ -459,6 +530,8 @@ export function buildStackKeys(geo, dims, dir) {
       arr[i * 3 + 1] = p.y + lift;
       arr[i * 3 + 2] = z[i];
     }
+    const center = faceCenter(dims, open, stackT);
+    bendSeamFace(arr, 0, u, v, [dir * center.x, center.y + lift], faceBendWeight(dims, open));
     return arr;
   };
   return {

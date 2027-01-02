@@ -316,6 +316,7 @@ export function buildBook() {
   rig.turningEdgeMesh = new THREE.Mesh(buildTurningEdgeGeometryWithMorphs(dims, TURN_SEGMENTS), rig.turningEdgeMat);
   rig.turningEdgeMesh.name = 'TurningPageEdge';
   rig.turningPageGroup.add(rig.turningEdgeMesh);
+  rig.pageStackMesh.material.push(rig.turningEdgeMat); // 束の材質の5番目: 綴じ目へ下りる紙の根元(紙の側面と同じ)
 
   // 画面には、左右の紙面とめくる紙を1つにまとめたメッシュを出す。めくる紙は根元まで元の厚みのままにして、
   // 左の紙面の根元を紙の表の面の根元の角、右の紙面の根元を裏の面の根元の角と、同じ位置の頂点にそろえる
